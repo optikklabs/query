@@ -165,3 +165,28 @@ func (r *Repository) FindTenantByID(ctx context.Context, tenantID int64) (shared
 	`, tenantID)
 	return t, err
 }
+
+func (r *Repository) InsertCLIAuthCode(ctx context.Context, codeHash string, userID int64, codeChallenge, redirectURI, deviceName string, expiresAt time.Time) error {
+	_, err := dbutil.ExecSQL(ctx, r.db, "user.InsertCLIAuthCode", `
+		INSERT INTO cli_auth_codes (code_hash, user_id, code_challenge, redirect_uri, device_name, expires_at)
+		VALUES (?, ?, ?, ?, ?, ?)
+	`, codeHash, userID, codeChallenge, redirectURI, shared.NullableTruncated(deviceName, 128), expiresAt)
+	return err
+}
+
+func (r *Repository) FindCLIAuthCode(ctx context.Context, codeHash string) (CLIAuthCodeRecord, error) {
+	var rec CLIAuthCodeRecord
+	err := dbutil.GetSQL(ctx, r.db, "user.FindCLIAuthCode", &rec, `
+		SELECT id, code_hash, user_id, code_challenge, redirect_uri, device_name, consumed_at, expires_at
+		FROM cli_auth_codes
+		WHERE code_hash = ?
+		LIMIT 1
+	`, codeHash)
+	return rec, err
+}
+
+func (r *Repository) ConsumeCLIAuthCode(ctx context.Context, codeHash string, at time.Time) error {
+	return dbutil.ExecMatched(ctx, r.db, "user.ConsumeCLIAuthCode", `
+		UPDATE cli_auth_codes SET consumed_at = ? WHERE code_hash = ? AND consumed_at IS NULL
+	`, at, codeHash)
+}

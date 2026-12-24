@@ -1,8 +1,10 @@
 package service
 
 import (
+	"cmp"
 	"context"
-	"sort"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/optikklabs/query/internal/infra/timebucket"
@@ -232,12 +234,8 @@ func assembleEndpointRateSeries(operations []string, buckets []time.Time, series
 		}
 		out.Series[i] = entry
 	}
-	sort.SliceStable(out.Series, func(i, j int) bool {
-		li, lj := seriesLoad(out.Series[i].RPS), seriesLoad(out.Series[j].RPS)
-		if li != lj {
-			return li > lj
-		}
-		return out.Series[i].OperationName < out.Series[j].OperationName
+	slices.SortStableFunc(out.Series, func(a, b models.EndpointRateEntry) int {
+		return cmp.Or(cmp.Compare(seriesLoad(b.RPS), seriesLoad(a.RPS)), strings.Compare(a.OperationName, b.OperationName))
 	})
 	return out
 }
@@ -253,11 +251,8 @@ func topEndpointRows(rows []models.EndpointRateRow, limit int) []models.Endpoint
 	for name := range volume {
 		names = append(names, name)
 	}
-	sort.Slice(names, func(i, j int) bool {
-		if volume[names[i]] != volume[names[j]] {
-			return volume[names[i]] > volume[names[j]]
-		}
-		return names[i] < names[j]
+	slices.SortFunc(names, func(a, b string) int {
+		return cmp.Or(cmp.Compare(volume[b], volume[a]), strings.Compare(a, b))
 	})
 	if len(names) > limit {
 		names = names[:limit]

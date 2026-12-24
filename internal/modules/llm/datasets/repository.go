@@ -68,6 +68,18 @@ func (r *Repository) AddItems(ctx context.Context, tenantID, datasetID int64, it
 	defer func() { _ = tx.Rollback() }()
 
 	now := time.Now().UTC()
+	res, err := tx.ExecContext(ctx,
+		`UPDATE optikk.llm_datasets SET updated_at = ? WHERE id = ? AND tenant_id = ?`, now, datasetID, tenantID)
+	if err != nil {
+		return 0, err
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return 0, err
+	}
+	if n == 0 {
+		return 0, sql.ErrNoRows
+	}
 	for _, it := range items {
 		if _, err := tx.ExecContext(ctx, `
 			INSERT INTO optikk.llm_dataset_items
@@ -77,10 +89,6 @@ func (r *Repository) AddItems(ctx context.Context, tenantID, datasetID int64, it
 			nullableRaw(it.ExpectedOutput), rawOrEmptyObject(it.Metadata), now); err != nil {
 			return 0, err
 		}
-	}
-	if _, err := tx.ExecContext(ctx,
-		`UPDATE optikk.llm_datasets SET updated_at = ? WHERE id = ?`, now, datasetID); err != nil {
-		return 0, err
 	}
 	return len(items), tx.Commit()
 }

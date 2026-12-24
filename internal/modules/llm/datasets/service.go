@@ -98,14 +98,8 @@ func (s *Service) AddItems(ctx context.Context, tenantID, datasetID int64, req A
 			return 0, errorcode.ValidationError{Msg: "every item needs an input"}
 		}
 	}
-	ok, err := s.repo.DatasetExists(ctx, tenantID, datasetID)
-	if err != nil {
-		return 0, err
-	}
-	if !ok {
-		return 0, ErrNotFound
-	}
-	return s.repo.AddItems(ctx, tenantID, datasetID, req.Items)
+	count, err := s.repo.AddItems(ctx, tenantID, datasetID, req.Items)
+	return count, dbutil.NoRowsAs(err, ErrNotFound)
 }
 
 func toSummary(row datasetRow) DatasetSummary {

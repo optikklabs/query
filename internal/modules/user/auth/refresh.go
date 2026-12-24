@@ -31,7 +31,7 @@ const refreshReuseGrace = 60 * time.Second
 // The returned string is the new refresh token ("" when rotation was skipped
 // inside the reuse grace window).
 func (s *Service) Refresh(ctx context.Context, refreshTokens []string, clientIP string) (LoginResponse, string, error) {
-	return s.refreshCandidates(ctx, refreshTokens, SessionMeta{ClientIP: clientIP}, s.tokens.RefreshTTL())
+	return s.refreshCandidates(ctx, refreshTokens, shared.ClientTypeWeb, SessionMeta{ClientIP: clientIP}, s.tokens.RefreshTTL())
 }
 
 // RefreshCLI validates a single CLI refresh token (never cookies) and rotates it.
@@ -41,29 +41,10 @@ func (s *Service) RefreshCLI(ctx context.Context, refreshToken string, meta Sess
 		return CLISessionResponse{}, errorcode.UnauthorizedError{Msg: "refreshToken is required"}
 	}
 	ttl := s.tokens.CLIRefreshTTL()
-	response, newRefresh, err := s.refreshOne(ctx, raw, shared.ClientTypeCLI, meta, ttl)
+	response, newRefresh, err := s.refreshCandidates(ctx, []string{raw}, shared.ClientTypeCLI, meta, ttl)
 	if err != nil {
-		var notUsable *notUsableError
-		if !errors.As(err, &notUsable) {
-			slog.WarnContext(ctx, "AUTH_EVENT refresh_error",
-				slog.String("client_type", shared.ClientTypeCLI),
-				slog.String("ip", meta.ClientIP),
-				slog.Any("error", err))
-			return CLISessionResponse{}, err
-		}
-		if notUsable.familyID != "" {
-			s.revokeReusedFamily(ctx, notUsable.familyID, shared.ClientTypeCLI, meta.ClientIP)
-		}
-		slog.WarnContext(ctx, "AUTH_EVENT refresh_rejected",
-			slog.String("client_type", shared.ClientTypeCLI),
-			slog.String("reason", notUsable.reason),
-			slog.String("ip", meta.ClientIP))
-		return CLISessionResponse{}, errorcode.UnauthorizedError{Msg: "Invalid or expired refresh token"}
+		return CLISessionResponse{}, err
 	}
-	slog.InfoContext(ctx, "AUTH_EVENT refresh_success",
-		slog.Int64("user_id", response.User.ID),
-		slog.String("client_type", shared.ClientTypeCLI),
-		slog.String("ip", meta.ClientIP))
 	res := CLISessionResponse{
 		LoginResponse: response,
 		ExpiresIn:     int(s.tokens.AccessTTL().Seconds()),
@@ -75,7 +56,7 @@ func (s *Service) RefreshCLI(ctx context.Context, refreshToken string, meta Sess
 	return res, nil
 }
 
-func (s *Service) refreshCandidates(ctx context.Context, refreshTokens []string, meta SessionMeta, ttl time.Duration) (LoginResponse, string, error) {
+func (s *Service) refreshCandidates(ctx context.Context, refreshTokens []string, clientType string, meta SessionMeta, ttl time.Duration) (LoginResponse, string, error) {
 	seen := make(map[string]struct{}, len(refreshTokens))
 	var reasons []string
 	reusedFamilies := make(map[string]struct{})
@@ -85,11 +66,11 @@ func (s *Service) refreshCandidates(ctx context.Context, refreshTokens []string,
 		}
 		seen[raw] = struct{}{}
 
-		response, newRefresh, err := s.refreshOne(ctx, raw, shared.ClientTypeWeb, meta, ttl)
+		response, newRefresh, err := s.refreshOne(ctx, raw, clientType, meta, ttl)
 		if err == nil {
 			slog.InfoContext(ctx, "AUTH_EVENT refresh_success",
 				slog.Int64("user_id", response.User.ID),
-				slog.String("client_type", shared.ClientTypeWeb),
+				slog.String("client_type", clientType),
 				slog.Int("candidates", len(refreshTokens)),
 				slog.String("ip", meta.ClientIP))
 			return response, newRefresh, nil
@@ -98,7 +79,7 @@ func (s *Service) refreshCandidates(ctx context.Context, refreshTokens []string,
 		var notUsable *notUsableError
 		if !errors.As(err, &notUsable) {
 			slog.WarnContext(ctx, "AUTH_EVENT refresh_error",
-				slog.String("client_type", shared.ClientTypeWeb),
+				slog.String("client_type", clientType),
 				slog.Int("candidates", len(refreshTokens)),
 				slog.String("ip", meta.ClientIP),
 				slog.Any("error", err))
@@ -113,11 +94,11 @@ func (s *Service) refreshCandidates(ctx context.Context, refreshTokens []string,
 	// Reuse detection: a revoked token was replayed with no valid sibling
 	// alongside it; assume theft and revoke every token in its family.
 	for familyID := range reusedFamilies {
-		s.revokeReusedFamily(ctx, familyID, shared.ClientTypeWeb, meta.ClientIP)
+		s.revokeReusedFamily(ctx, familyID, clientType, meta.ClientIP)
 	}
 
 	slog.WarnContext(ctx, "AUTH_EVENT refresh_rejected",
-		slog.String("client_type", shared.ClientTypeWeb),
+		slog.String("client_type", clientType),
 		slog.Int("candidates", len(refreshTokens)),
 		slog.Any("reasons", reasons),
 		slog.String("ip", meta.ClientIP))

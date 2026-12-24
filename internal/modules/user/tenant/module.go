@@ -14,7 +14,7 @@ type Module struct {
 	handler *Handler
 }
 
-func (m *Module) Name() string { return "user-tenant" }
+func (m *Module) Name() string { return "user.tenant" }
 
 func (m *Module) RegisterRoutes(group chi.Router) {
 	group.Get("/tenants/current/ingestion-endpoints", m.handler.IngestionEndpoints)

@@ -150,3 +150,29 @@ func (h *Handler) RevokeCLISession(w http.ResponseWriter, r *http.Request) {
 	}
 	httputil.RespondOK(w, shared.MessageResponse{Message: "Session revoked"})
 }
+
+func (h *Handler) CLIAuthorize(w http.ResponseWriter, r *http.Request) {
+	var req CLIAuthorizeRequest
+	if !httputil.BindJSON(w, r, &req) {
+		return
+	}
+	resp, err := h.Service.AuthorizeCLI(r.Context(), httputil.Tenant(r).UserID, req)
+	if err != nil {
+		httputil.RespondServiceError(w, r, err, "Failed to authorize CLI")
+		return
+	}
+	httputil.RespondOK(w, resp)
+}
+
+func (h *Handler) CLIToken(w http.ResponseWriter, r *http.Request) {
+	var req CLITokenRequest
+	if !httputil.BindJSON(w, r, &req) {
+		return
+	}
+	resp, err := h.Service.ExchangeCLICode(r.Context(), req, httputil.ClientIP(r))
+	if err != nil {
+		httputil.RespondServiceError(w, r, err, "Failed to exchange authorization code")
+		return
+	}
+	httputil.RespondOK(w, resp)
+}

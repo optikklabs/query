@@ -1,4 +1,4 @@
-package handler
+package database
 
 import (
 	"context"
@@ -20,7 +20,7 @@ type Handler struct {
 	service *service.Service
 }
 
-func New(databaseService *service.Service) *Handler {
+func NewHandler(databaseService *service.Service) *Handler {
 	return &Handler{service: databaseService}
 }
 

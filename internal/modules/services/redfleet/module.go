@@ -18,7 +18,7 @@ type Module struct {
 	handler *Handler
 }
 
-func (m *Module) Name() string { return "redFleet" }
+func (m *Module) Name() string { return "services.redfleet" }
 
 func (m *Module) RegisterRoutes(group chi.Router) {
 	h := m.handler

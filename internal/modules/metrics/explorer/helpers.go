@@ -8,6 +8,7 @@ import (
 
 	"github.com/optikklabs/query/internal/infra/timebucket"
 	"github.com/optikklabs/query/internal/modules/metrics/filter"
+	"github.com/optikklabs/query/internal/shared/spanstats"
 )
 
 func normalizeMetricType(t string) string {
@@ -99,11 +100,16 @@ func deltaValue(row timeseriesPointDTO, agg string, bucketSec float64) float64 {
 }
 
 func quantileFor(qs []float64, aggregation string) float64 {
-	idx := map[string]int{"p50": 0, "p95": 1, "p99": 2}[aggregation]
-	if idx < len(qs) {
-		return qs[idx]
+	switch aggregation {
+	case "p50":
+		return spanstats.QuantileAt(qs, 0)
+	case "p95":
+		return spanstats.QuantileAt(qs, 1)
+	case "p99":
+		return spanstats.QuantileAt(qs, 2)
+	default:
+		return 0
 	}
-	return 0
 }
 
 func toFilter(tenantID, startMs, endMs int64, step string, query MetricQuery) filter.Filters {
@@ -170,27 +176,12 @@ func mapPointsToAxis(points []TimeseriesPoint, tsIndex map[int64]int, length int
 	return values
 }
 
-func buildColumnarResult(points []TimeseriesPoint, startMs, endMs int64, step string, fillZero bool) QueryResult {
-	bucketSec := filter.BucketDurationSeconds(startMs, endMs, step)
-	timestamps := timebucket.BuildDenseTimestamps(startMs, endMs, bucketSec)
-	if len(timestamps) == 0 {
-		return QueryResult{Timestamps: []int64{}, Series: []Series{}}
-	}
-
-	tsIndex := make(map[int64]int, len(timestamps))
-	for i, ts := range timestamps {
-		tsIndex[ts] = i
-	}
-
-	values := mapPointsToAxis(points, tsIndex, len(timestamps))
+func axisToSeries(points []TimeseriesPoint, tsIndex map[int64]int, length int, tags map[string]string, fillZero bool) Series {
+	values := mapPointsToAxis(points, tsIndex, length)
 	if fillZero {
 		timebucket.ZeroFillGaps(values)
 	}
-
-	return QueryResult{
-		Timestamps: timestamps,
-		Series:     []Series{{Tags: map[string]string{}, Values: values}},
-	}
+	return Series{Tags: tags, Values: values}
 }
 
 func buildGroupedColumnarResult(
@@ -201,19 +192,26 @@ func buildGroupedColumnarResult(
 	step string,
 	fillZero bool,
 ) QueryResult {
-	if len(groupKeys) == 0 {
-		return buildColumnarResult(points, startMs, endMs, step, fillZero)
-	}
-
 	bucketSec := filter.BucketDurationSeconds(startMs, endMs, step)
 	timestamps := timebucket.BuildDenseTimestamps(startMs, endMs, bucketSec)
-	if len(timestamps) == 0 || len(rows) == 0 {
+	if len(timestamps) == 0 {
+		if len(groupKeys) == 0 {
+			return QueryResult{Timestamps: []int64{}, Series: []Series{}}
+		}
 		return QueryResult{Timestamps: timestamps, Series: []Series{}}
 	}
-
 	tsIndex := make(map[int64]int, len(timestamps))
 	for i, ts := range timestamps {
 		tsIndex[ts] = i
+	}
+	if len(groupKeys) == 0 {
+		return QueryResult{
+			Timestamps: timestamps,
+			Series:     []Series{axisToSeries(points, tsIndex, len(timestamps), map[string]string{}, fillZero)},
+		}
+	}
+	if len(rows) == 0 {
+		return QueryResult{Timestamps: timestamps, Series: []Series{}}
 	}
 
 	groups := make(map[string]*pointGroup)
@@ -236,11 +234,7 @@ func buildGroupedColumnarResult(
 	series := make([]Series, 0, len(keys))
 	for _, key := range keys {
 		group := groups[key]
-		values := mapPointsToAxis(group.points, tsIndex, len(timestamps))
-		if fillZero {
-			timebucket.ZeroFillGaps(values)
-		}
-		series = append(series, Series{Tags: group.tags, Values: values})
+		series = append(series, axisToSeries(group.points, tsIndex, len(timestamps), group.tags, fillZero))
 	}
 	return QueryResult{Timestamps: timestamps, Series: series}
 }

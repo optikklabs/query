@@ -13,7 +13,7 @@ type Module struct {
 	handler *Handler
 }
 
-func (m *Module) Name() string { return "llmScores" }
+func (m *Module) Name() string { return "llm.scores" }
 
 func (m *Module) RegisterRoutes(group chi.Router) {
 	group.Post("/llm/scores", m.handler.Create)

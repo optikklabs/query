@@ -37,6 +37,14 @@ type Registry struct {
 	Log    Backend
 }
 
+func NewRegistry(chConn clickhouse.Conn) Registry {
+	return Registry{
+		Metric: NewMetricBackend(chConn),
+		APM:    NewAPMBackend(chConn),
+		Log:    NewLogBackend(chConn),
+	}
+}
+
 func (r Registry) For(t string) (Backend, error) {
 	switch t {
 	case "metric":

@@ -1,6 +1,7 @@
 package spanstats
 
 import (
+	"math"
 	"strconv"
 	"strings"
 )
@@ -68,4 +69,12 @@ func (l Latency) P50P95P99(qs []float64) (p50, p95, p99 float64) {
 
 func (l Latency) P50P95(qs []float64) (p50, p95 float64) {
 	return l.At(qs, P50), l.At(qs, P95)
+}
+
+// QuantileAt returns qs[i], or 0 when i is out of range or the value is NaN/Inf.
+func QuantileAt(qs []float64, i int) float64 {
+	if i < 0 || i >= len(qs) || math.IsNaN(qs[i]) || math.IsInf(qs[i], 0) {
+		return 0
+	}
+	return qs[i]
 }

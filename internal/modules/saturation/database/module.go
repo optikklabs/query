@@ -4,22 +4,21 @@ import (
 	"github.com/ClickHouse/clickhouse-go/v2"
 	"github.com/go-chi/chi/v5"
 
-	databasehandler "github.com/optikklabs/query/internal/modules/saturation/database/handler"
 	"github.com/optikklabs/query/internal/modules/saturation/database/repository"
 	"github.com/optikklabs/query/internal/modules/saturation/database/service"
 )
 
 func NewModule(nativeQuerier clickhouse.Conn) *Module {
 	return &Module{
-		handler: databasehandler.New(service.NewService(repository.NewRepository(nativeQuerier))),
+		handler: NewHandler(service.NewService(repository.NewRepository(nativeQuerier))),
 	}
 }
 
 type Module struct {
-	handler *databasehandler.Handler
+	handler *Handler
 }
 
-func (m *Module) Name() string { return "saturationDatabase" }
+func (m *Module) Name() string { return "saturation.database" }
 
 func (m *Module) RegisterRoutes(group chi.Router) {
 	h := m.handler

@@ -30,7 +30,6 @@ import (
 	"github.com/optikklabs/query/internal/modules/traces"
 	traces_explorer "github.com/optikklabs/query/internal/modules/traces/explorer"
 	user_auth "github.com/optikklabs/query/internal/modules/user/auth"
-	user_cliauth "github.com/optikklabs/query/internal/modules/user/cliauth"
 	user_device "github.com/optikklabs/query/internal/modules/user/device"
 	user_signup "github.com/optikklabs/query/internal/modules/user/signup"
 	user_tenant "github.com/optikklabs/query/internal/modules/user/tenant"
@@ -40,7 +39,6 @@ import (
 func configuredModules(infraDeps *Infra) []Module {
 	ch := infraDeps.CH
 	authService := user_auth.NewService(user_auth.NewRepository(infraDeps.DB), infraDeps.Tokens, infraDeps.Config.Email)
-	cliAuthService := user_cliauth.NewService(user_cliauth.NewRepository(infraDeps.DB), authService)
 	deviceService := user_device.NewService(user_device.NewRepository(infraDeps.DB), authService, infraDeps.Config.Auth.AppBaseURL)
 	signupService := user_signup.NewService(user_signup.NewRepository(infraDeps.DB), authService, infraDeps.Config.Email)
 	tenantService := user_tenant.NewService(user_tenant.NewRepository(infraDeps.DB), infraDeps.Config.Ingestion)
@@ -73,7 +71,6 @@ func configuredModules(infraDeps *Infra) []Module {
 		traces_explorer.NewModule(ch),
 
 		user_auth.NewModule(authService, infraDeps.Tokens),
-		user_cliauth.NewModule(cliAuthService),
 		user_device.NewModule(deviceService),
 		user_signup.NewModule(signupService, infraDeps.Tokens),
 		user_tenant.NewModule(tenantService),

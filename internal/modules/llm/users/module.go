@@ -13,7 +13,7 @@ type Module struct {
 	handler *Handler
 }
 
-func (m *Module) Name() string { return "llmUsers" }
+func (m *Module) Name() string { return "llm.users" }
 
 func (m *Module) RegisterRoutes(group chi.Router) {
 	group.Get("/llm/users/overview", m.handler.Overview)

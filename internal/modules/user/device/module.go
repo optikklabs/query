@@ -12,7 +12,7 @@ type Module struct {
 	handler *Handler
 }
 
-func (m *Module) Name() string { return "user-device" }
+func (m *Module) Name() string { return "user.device" }
 
 func (m *Module) RegisterRoutes(group chi.Router) {
 	group.Post("/auth/device/code", m.handler.DeviceCode)

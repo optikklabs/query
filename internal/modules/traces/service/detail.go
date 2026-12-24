@@ -16,6 +16,12 @@ import (
 	"github.com/optikklabs/query/internal/shared/nullable"
 )
 
+type Service struct {
+	repo *repository.Repository
+}
+
+func NewService(repo *repository.Repository) *Service { return &Service{repo: repo} }
+
 func foldTraceSummary(res repository.TraceSummaryRow) models.TraceSummary {
 	return models.TraceSummary{
 		TraceID:        res.TraceID,

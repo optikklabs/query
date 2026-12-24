@@ -6,6 +6,7 @@ import (
 	"golang.org/x/sync/errgroup"
 
 	"github.com/optikklabs/query/internal/shared/metrics"
+	"github.com/optikklabs/query/internal/shared/spanstats"
 )
 
 func (s *Service) Models(ctx context.Context, tenantID, startMs, endMs int64) (ModelsResponse, error) {
@@ -21,8 +22,8 @@ func (s *Service) Models(ctx context.Context, tenantID, startMs, endMs int64) (M
 			Traces:       r.Traces,
 			InputTokens:  r.InputTokens,
 			OutputTokens: r.OutputTokens,
-			P50Ms:        qsAt(r.QS, 0),
-			P95Ms:        qsAt(r.QS, 1),
+			P50Ms:        spanstats.QuantileAt(r.QS, 0),
+			P95Ms:        spanstats.QuantileAt(r.QS, 1),
 			Cost:         r.Cost,
 		}
 	}
@@ -64,9 +65,9 @@ func (s *Service) Overview(ctx context.Context, tenantID, startMs, endMs int64) 
 			InputTokens:  w.InputTokens,
 			OutputTokens: w.OutputTokens,
 			ErrorRate:    metrics.Percentage(w.ErrorSpans, w.TotalSpans),
-			P50Ms:        qsAt(w.QS, 0),
-			P95Ms:        qsAt(w.QS, 1),
-			P99Ms:        qsAt(w.QS, 2),
+			P50Ms:        spanstats.QuantileAt(w.QS, 0),
+			P95Ms:        spanstats.QuantileAt(w.QS, 1),
+			P99Ms:        spanstats.QuantileAt(w.QS, 2),
 			Cost:         w.Cost,
 		}
 		if w.IsCurrent == 1 {
@@ -100,7 +101,7 @@ func transposeOverviewSeries(rows []overviewSeriesRow) OverviewSeries {
 		out.LLMSpans[i] = r.LLMSpans
 		out.ToolSpans[i] = r.ToolSpans
 		out.ErrorRate[i] = metrics.Percentage(r.ErrorSpans, r.TotalSpans)
-		out.P95Ms[i] = qsAt(r.QS, 1)
+		out.P95Ms[i] = spanstats.QuantileAt(r.QS, 1)
 		out.Cost[i] = r.Cost
 	}
 	return out

@@ -17,7 +17,7 @@ type Module struct {
 	handler *Handler
 }
 
-func (m *Module) Name() string { return "services_topology" }
+func (m *Module) Name() string { return "services.topology" }
 
 func (m *Module) RegisterRoutes(group chi.Router) {
 	group.Get("/services/topology", m.handler.GetTopology)

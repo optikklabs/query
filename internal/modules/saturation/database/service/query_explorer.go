@@ -8,6 +8,7 @@ import (
 	"github.com/optikklabs/query/internal/modules/saturation/database/models"
 	"github.com/optikklabs/query/internal/modules/saturation/database/repository"
 	"github.com/optikklabs/query/internal/shared/filterutil"
+	"github.com/optikklabs/query/internal/shared/spanstats"
 )
 
 const maxPatternLimit = 200
@@ -53,9 +54,9 @@ func toSlowQueryPatterns(rows []repository.PatternRaw) []models.SlowQueryPattern
 			QueryText:      r.QueryText,
 			DBSystem:       r.DBSystem,
 			CollectionName: r.CollectionName,
-			P50Ms:          r.QS[0],
-			P95Ms:          r.QS[1],
-			P99Ms:          r.QS[2],
+			P50Ms:          spanstats.QuantileAt(r.QS, 0),
+			P95Ms:          spanstats.QuantileAt(r.QS, 1),
+			P99Ms:          spanstats.QuantileAt(r.QS, 2),
 			CallCount:      int64(r.CallCount),
 			ErrorCount:     int64(r.ErrorCount),
 		}

@@ -20,6 +20,10 @@ func HandleRangeQuery(w http.ResponseWriter, r *http.Request, errMessage string,
 	if !ok {
 		return
 	}
+	runRangeQuery(w, r, startMs, endMs, errMessage, query)
+}
+
+func runRangeQuery(w http.ResponseWriter, r *http.Request, startMs, endMs int64, errMessage string, query RangeQuery) {
 	resp, err := query(r.Context(), Tenant(r).TenantID, startMs, endMs)
 	if err != nil {
 		RespondServiceError(w, r, err, errMessage)
@@ -41,7 +45,7 @@ func HandleComparableRangeQuery(w http.ResponseWriter, r *http.Request, errMessa
 		return
 	}
 	if shift == 0 {
-		HandleRangeQuery(w, r, errMessage, query)
+		runRangeQuery(w, r, startMs, endMs, errMessage, query)
 		return
 	}
 	cmpStart, cmpEnd := startMs-shift, endMs-shift

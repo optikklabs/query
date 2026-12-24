@@ -1,4 +1,4 @@
-package cliauth
+package auth
 
 import (
 	"crypto/sha256"

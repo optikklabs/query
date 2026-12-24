@@ -18,7 +18,7 @@ type Module struct {
 	handler *ErrorHandler
 }
 
-func (m *Module) Name() string { return "servicesErrors" }
+func (m *Module) Name() string { return "services.errors" }
 
 func (m *Module) RegisterRoutes(group chi.Router) {
 	h := m.handler

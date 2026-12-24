@@ -18,7 +18,7 @@ type Module struct {
 	handler *Handler
 }
 
-func (m *Module) Name() string { return "saturationKafka" }
+func (m *Module) Name() string { return "saturation.kafka" }
 
 func (m *Module) RegisterRoutes(group chi.Router) {
 	group.Get("/saturation/kafka/topics/throughput", m.handler.GetTopicThroughput)

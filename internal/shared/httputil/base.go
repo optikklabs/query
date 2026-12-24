@@ -270,8 +270,14 @@ func parseRange(r *http.Request, maxMs int64) (startMs, endMs int64, err error) 
 	q := r.URL.Query()
 	startMs, startErr := strconv.ParseInt(q.Get("startTime"), 10, 64)
 	endMs, endErr := strconv.ParseInt(q.Get("endTime"), 10, 64)
+	if startErr != nil || endErr != nil {
+		return 0, 0, errors.New("startTime and endTime must be positive Unix milliseconds")
+	}
+	if maxMs == filterutil.MaxTimeRangeMs {
+		return startMs, endMs, filterutil.ValidateTimeRange(startMs, endMs)
+	}
 	switch {
-	case startErr != nil || endErr != nil || startMs <= 0 || endMs <= 0:
+	case startMs <= 0 || endMs <= 0:
 		return 0, 0, errors.New("startTime and endTime must be positive Unix milliseconds")
 	case startMs >= endMs:
 		return 0, 0, errors.New("startTime must be before endTime")

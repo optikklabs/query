@@ -9,7 +9,14 @@ import (
 	"github.com/optikklabs/query/internal/modules/saturation/kafka/models"
 	"github.com/optikklabs/query/internal/modules/saturation/kafka/repository"
 	"github.com/optikklabs/query/internal/shared/metrics"
+	"github.com/optikklabs/query/internal/shared/spanstats"
 )
+
+type Service struct {
+	repo *repository.Repository
+}
+
+func NewService(repo *repository.Repository) *Service { return &Service{repo: repo} }
 
 func (s *Service) GetTopicThroughput(ctx context.Context, tenantID, startMs, endMs int64, topic string) ([]models.TopicThroughputRow, error) {
 	return s.repo.QueryTopicThroughput(ctx, tenantID, startMs, endMs, topic)
@@ -54,17 +61,11 @@ type percentileValues struct {
 }
 
 func percentiles(qs []float64) percentileValues {
-	var values percentileValues
-	if len(qs) > 0 {
-		values.p50 = qs[0]
+	return percentileValues{
+		p50: spanstats.QuantileAt(qs, 0),
+		p95: spanstats.QuantileAt(qs, 1),
+		p99: spanstats.QuantileAt(qs, 2),
 	}
-	if len(qs) > 1 {
-		values.p95 = qs[1]
-	}
-	if len(qs) > 2 {
-		values.p99 = qs[2]
-	}
-	return values
 }
 
 type nodeAgg struct {

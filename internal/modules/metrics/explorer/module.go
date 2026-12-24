@@ -15,7 +15,7 @@ type Module struct {
 	handler *Handler
 }
 
-func (m *Module) Name() string { return "metricsExplorer" }
+func (m *Module) Name() string { return "metrics.explorer" }
 
 func (m *Module) RegisterRoutes(group chi.Router) {
 	group.Route("/metrics", func(r chi.Router) {

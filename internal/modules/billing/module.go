@@ -27,7 +27,7 @@ func NewModule(sqlDB *sql.DB) *Module {
 	}
 }
 
-func (m *Module) Name() string { return "billing.trial-sweeper" }
+func (m *Module) Name() string { return "billing" }
 
 func (m *Module) RegisterRoutes(chi.Router) {}
 

@@ -255,17 +255,7 @@ func (s *Service) ResetPassword(ctx context.Context, tokenStr string, newPasswor
 		return errorcode.UnauthorizedError{Msg: "Invalid or expired reset token"}
 	}
 
-	newHash, err := shared.HashPassword(newPassword)
-	if err != nil {
-		return fmt.Errorf("failed to hash password: %w", err)
-	}
-
-	if err := s.repo.UpdatePasswordAndRevokeSessions(ctx, userID, newHash); err != nil {
-		return fmt.Errorf("failed to update password and revoke existing sessions: %w", err)
-	}
-
-	slog.InfoContext(ctx, "AUTH_EVENT password_reset_success", slog.Int64("user_id", userID))
-	return nil
+	return s.setPassword(ctx, userID, newPassword, "AUTH_EVENT password_reset_success")
 }
 
 func (s *Service) ChangePassword(ctx context.Context, userID int64, currentPassword, newPassword string) error {
@@ -282,15 +272,86 @@ func (s *Service) ChangePassword(ctx context.Context, userID int64, currentPassw
 		return errorcode.ValidationError{Msg: "Invalid current password"}
 	}
 
+	return s.setPassword(ctx, userID, newPassword, "AUTH_EVENT password_changed")
+}
+
+func (s *Service) setPassword(ctx context.Context, userID int64, newPassword, event string) error {
 	newHash, err := shared.HashPassword(newPassword)
 	if err != nil {
 		return fmt.Errorf("failed to hash password: %w", err)
 	}
-
 	if err := s.repo.UpdatePasswordAndRevokeSessions(ctx, userID, newHash); err != nil {
 		return fmt.Errorf("failed to update password and revoke existing sessions: %w", err)
 	}
-
-	slog.InfoContext(ctx, "AUTH_EVENT password_changed", slog.Int64("user_id", userID))
+	slog.InfoContext(ctx, event, slog.Int64("user_id", userID))
 	return nil
+}
+
+const cliAuthCodeTTL = 2 * time.Minute
+
+func (s *Service) AuthorizeCLI(ctx context.Context, userID int64, req CLIAuthorizeRequest) (CLIAuthorizeResponse, error) {
+	if err := ValidateLoopbackRedirectURI(req.RedirectURI); err != nil {
+		return CLIAuthorizeResponse{}, errorcode.ValidationError{Msg: err.Error()}
+	}
+	if err := ValidateCodeChallenge(req.CodeChallenge, req.CodeChallengeMethod); err != nil {
+		return CLIAuthorizeResponse{}, errorcode.ValidationError{Msg: err.Error()}
+	}
+	rawCode := shared.GenerateSecretToken()
+	expiresAt := time.Now().UTC().Add(cliAuthCodeTTL)
+	if err := s.repo.InsertCLIAuthCode(ctx, token.HashSecret(rawCode), userID, req.CodeChallenge, req.RedirectURI, strings.TrimSpace(req.DeviceName), expiresAt); err != nil {
+		return CLIAuthorizeResponse{}, fmt.Errorf("failed to store authorization code: %w", err)
+	}
+	slog.InfoContext(ctx, "AUTH_EVENT cli_authorize", slog.Int64("user_id", userID))
+	return CLIAuthorizeResponse{Code: rawCode, ExpiresIn: int(cliAuthCodeTTL.Seconds())}, nil
+}
+
+func (s *Service) ExchangeCLICode(ctx context.Context, req CLITokenRequest, clientIP string) (CLISessionResponse, error) {
+	code := strings.TrimSpace(req.Code)
+	if code == "" {
+		return CLISessionResponse{}, errorcode.ValidationError{Msg: "code is required"}
+	}
+	if err := ValidateLoopbackRedirectURI(req.RedirectURI); err != nil {
+		return CLISessionResponse{}, errorcode.ValidationError{Msg: err.Error()}
+	}
+	hash := token.HashSecret(code)
+	rec, err := s.repo.FindCLIAuthCode(ctx, hash)
+	if errors.Is(err, sql.ErrNoRows) {
+		return CLISessionResponse{}, errorcode.UnauthorizedError{Msg: "Invalid or expired authorization code"}
+	}
+	if err != nil {
+		return CLISessionResponse{}, fmt.Errorf("failed to look up authorization code: %w", err)
+	}
+	now := time.Now().UTC()
+	if rec.ConsumedAt != nil || now.After(rec.ExpiresAt) {
+		return CLISessionResponse{}, errorcode.UnauthorizedError{Msg: "Invalid or expired authorization code"}
+	}
+	if rec.RedirectURI != req.RedirectURI {
+		return CLISessionResponse{}, errorcode.UnauthorizedError{Msg: "redirectUri mismatch"}
+	}
+	if !VerifyPKCE(req.CodeVerifier, rec.CodeChallenge) {
+		return CLISessionResponse{}, errorcode.UnauthorizedError{Msg: "Invalid PKCE code_verifier"}
+	}
+	if err := s.repo.ConsumeCLIAuthCode(ctx, hash, now); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return CLISessionResponse{}, errorcode.UnauthorizedError{Msg: "Authorization code already used"}
+		}
+		return CLISessionResponse{}, fmt.Errorf("failed to consume authorization code: %w", err)
+	}
+	user, err := s.FindActiveUser(ctx, rec.UserID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return CLISessionResponse{}, errorcode.UnauthorizedError{Msg: "User is no longer active"}
+	}
+	if err != nil {
+		return CLISessionResponse{}, fmt.Errorf("failed to load authorized user: %w", err)
+	}
+	var deviceName string
+	if rec.DeviceName != nil {
+		deviceName = *rec.DeviceName
+	}
+	res, err := s.IssueCLITokens(ctx, user, SessionMeta{DeviceName: deviceName, ClientIP: clientIP})
+	if err != nil {
+		return CLISessionResponse{}, err
+	}
+	slog.InfoContext(ctx, "AUTH_EVENT cli_token_exchange", slog.Int64("user_id", user.ID), slog.String("email", user.Email), slog.String("ip", clientIP))
+	return res, nil
 }

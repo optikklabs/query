@@ -14,7 +14,7 @@ type Module struct {
 	handler *Handler
 }
 
-func (m *Module) Name() string { return "user-signup" }
+func (m *Module) Name() string { return "user.signup" }
 
 func (m *Module) RegisterRoutes(group chi.Router) {
 	group.Post("/auth/signup", m.handler.Signup)

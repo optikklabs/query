@@ -15,7 +15,7 @@ type Module struct {
 	handler *Handler
 }
 
-func (m *Module) Name() string { return "tracesExplorer" }
+func (m *Module) Name() string { return "traces.explorer" }
 
 func (m *Module) RegisterRoutes(group chi.Router) {
 	group.Post("/traces/query", m.handler.Query)

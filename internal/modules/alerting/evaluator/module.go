@@ -24,13 +24,7 @@ type Module struct {
 
 func NewModule(sqlDB *sql.DB, chConn clickhouse.Conn) *Module {
 	repo := NewRepository(sqlDB)
-	registry := query.Registry{
-		Metric: query.NewMetricBackend(chConn),
-		APM:    query.NewAPMBackend(chConn),
-		Log:    query.NewLogBackend(chConn),
-	}
-	dispatcher := dispatch.NewDefaultDispatcher()
-	svc := NewService(repo, registry, dispatcher)
+	svc := NewService(repo, query.NewRegistry(chConn), dispatch.NewDefaultDispatcher())
 	return &Module{
 		svc:      svc,
 		stop:     make(chan struct{}),

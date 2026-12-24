@@ -16,12 +16,7 @@ type Module struct {
 func NewModule(sqlDB *sql.DB, chConn clickhouse.Conn) *Module {
 	repo := NewRepository(sqlDB)
 	svc := NewService(repo)
-	queries := query.Registry{
-		Metric: query.NewMetricBackend(chConn),
-		APM:    query.NewAPMBackend(chConn),
-		Log:    query.NewLogBackend(chConn),
-	}
-	return &Module{handler: NewHandler(svc, queries)}
+	return &Module{handler: NewHandler(svc, query.NewRegistry(chConn))}
 }
 
 func (m *Module) Name() string { return "alerting.monitors" }

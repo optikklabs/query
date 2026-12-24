@@ -141,11 +141,19 @@ func buildUpdateArgs(m models.MonitorRow, state models.MonitorStateRow, d expr.D
 	return args
 }
 
+func alertThreshold(m models.MonitorRow) (float64, bool) {
+	if m.Conditions.AlertThreshold == nil {
+		return 0, false
+	}
+	return *m.Conditions.AlertThreshold, true
+}
+
 func (s *Service) recordEvent(ctx context.Context, m models.MonitorRow, kind string, res query.ScalarResult, now time.Time) {
+	th, ok := alertThreshold(m)
 	err := s.repo.InsertEvent(ctx, models.MonitorEventRow{
 		MonitorID: m.ID, TenantID: m.TenantID, Kind: kind,
 		Value:     sql.NullFloat64{Valid: true, Float64: res.Value},
-		Threshold: sql.NullFloat64{Valid: true, Float64: *m.Conditions.AlertThreshold},
+		Threshold: sql.NullFloat64{Valid: ok, Float64: th},
 		StartedAt: now,
 	})
 	if err != nil {
@@ -187,7 +195,7 @@ func (s *Service) dispatchAll(ctx context.Context, m models.MonitorRow, payload 
 }
 
 func buildPayload(m models.MonitorRow, prevStatus string, res query.ScalarResult, d expr.Decision) dispatch.Payload {
-	threshold := *m.Conditions.AlertThreshold
+	threshold, _ := alertThreshold(m)
 	scopeSummary := summarizeScope(m.Scope)
 	return dispatch.Payload{
 		MonitorName:  m.Name,

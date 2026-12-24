@@ -46,10 +46,7 @@ func fleetTotalRow(rows []models.REDMetricsRow) *models.REDMetricsRow {
 }
 
 func computeFleetTotals(total *models.REDMetricsRow, serviceCount int, startMs, endMs int64) models.FleetTotals {
-	durationSec := float64(endMs-startMs) / 1000.0
-	if durationSec <= 0 {
-		durationSec = 1
-	}
+	durationSec := windowSeconds(filter.Filters{StartMs: startMs, EndMs: endMs})
 
 	if total == nil {
 		return models.FleetTotals{ServiceCount: int64(serviceCount)}

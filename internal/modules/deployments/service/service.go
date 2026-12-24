@@ -492,7 +492,7 @@ func p95From(qs []float64) float64 {
 func quantiles(qs []float64) [5]float64 {
 	var out [5]float64
 	for i := range out {
-		out[i] = httputil.SanitizeFloat(qs[i])
+		out[i] = spanstats.QuantileAt(qs, i)
 	}
 	return out
 }
