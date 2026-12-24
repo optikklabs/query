@@ -14,6 +14,8 @@ type AuthConfig struct {
 	JWTSecret         string `yaml:"jwt_secret"`
 	AccessTTLMs       int64  `yaml:"access_ttl_ms"`
 	RefreshTTLMs      int64  `yaml:"refresh_ttl_ms"`
+	CLIRefreshTTLMs   int64  `yaml:"cli_refresh_ttl_ms"`
+	AppBaseURL        string `yaml:"app_base_url"`
 	RefreshCookieName string `yaml:"refresh_cookie_name"`
 	CookieDomain      string `yaml:"cookie_domain"`
 	CookieSecure      bool   `yaml:"cookie_secure"`
@@ -51,4 +53,8 @@ func (c Config) AccessTokenTTL() time.Duration {
 
 func (c Config) RefreshTokenTTL() time.Duration {
 	return time.Duration(c.Auth.RefreshTTLMs) * time.Millisecond
+}
+
+func (c Config) CLIRefreshTokenTTL() time.Duration {
+	return time.Duration(c.Auth.CLIRefreshTTLMs) * time.Millisecond
 }

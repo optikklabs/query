@@ -12,6 +12,26 @@ type LoginResponse struct {
 	AccessToken string `json:"accessToken"`
 }
 
+type CLISessionResponse struct {
+	LoginResponse
+	ExpiresIn        int    `json:"expiresIn"`
+	RefreshToken     string `json:"refreshToken,omitempty"`
+	RefreshExpiresIn int    `json:"refreshExpiresIn,omitempty"`
+}
+
+type SessionMeta struct {
+	DeviceName string
+	ClientIP   string
+}
+
+type CLIRefreshRequest struct {
+	RefreshToken string `json:"refreshToken"`
+}
+
+type CLIRevokeRequest struct {
+	RefreshToken string `json:"refreshToken"`
+}
+
 type AuthUserSummary struct {
 	ID    int64  `json:"id"`
 	Email string `json:"email"`

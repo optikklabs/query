@@ -39,3 +39,12 @@ func TestGeneratedSecrets(t *testing.T) {
 		t.Fatal("prefix of a short key")
 	}
 }
+
+func TestNullableTruncated(t *testing.T) {
+	if got := NullableTruncated("   ", 10); got != nil {
+		t.Fatalf("expected nil for blank string, got %q", *got)
+	}
+	if got := NullableTruncated("  abcdef  ", 4); got == nil || *got != "abcd" {
+		t.Fatalf("expected truncated 'abcd', got %v", got)
+	}
+}

@@ -59,18 +59,18 @@ func (r *Repository) UpdatePasswordAndRevokeSessions(ctx context.Context, userID
 	return tx.Commit()
 }
 
-func (r *Repository) InsertRefreshToken(ctx context.Context, userID int64, familyID, tokenHash string, expiresAt time.Time) error {
+func (r *Repository) InsertRefreshToken(ctx context.Context, userID int64, familyID, tokenHash, clientType string, meta SessionMeta, expiresAt time.Time) error {
 	_, err := dbutil.ExecSQL(ctx, r.db, "user.InsertRefreshToken", `
-		INSERT INTO refresh_tokens (user_id, family_id, token_hash, expires_at)
-		VALUES (?, ?, ?, ?)
-	`, userID, familyID, tokenHash, expiresAt)
+		INSERT INTO refresh_tokens (user_id, family_id, token_hash, client_type, device_name, last_ip, expires_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?)
+	`, userID, familyID, tokenHash, clientType, shared.NullableTruncated(meta.DeviceName, 128), shared.NullableTruncated(meta.ClientIP, 45), expiresAt)
 	return err
 }
 
 func (r *Repository) FindRefreshTokenByHash(ctx context.Context, tokenHash string) (shared.RefreshTokenRecord, error) {
 	var t shared.RefreshTokenRecord
 	err := dbutil.GetSQL(ctx, r.db, "user.FindRefreshTokenByHash", &t, `
-		SELECT id, user_id, family_id, token_hash, expires_at, revoked_at, created_at
+		SELECT id, user_id, family_id, token_hash, client_type, device_name, last_ip, last_used_at, expires_at, revoked_at, created_at
 		FROM refresh_tokens
 		WHERE token_hash = ?
 		LIMIT 1
@@ -82,16 +82,17 @@ func (r *Repository) FindRefreshTokenByHash(ctx context.Context, tokenHash strin
 // replacement within the same family.
 // It reports false, storing nothing, when a concurrent rotation already
 // revoked the token.
-func (r *Repository) RotateRefreshToken(ctx context.Context, oldHash string, userID int64, familyID, newHash string, expiresAt time.Time) (bool, error) {
+func (r *Repository) RotateRefreshToken(ctx context.Context, oldHash string, userID int64, familyID, newHash, clientType string, meta SessionMeta, expiresAt time.Time) (bool, error) {
 	tx, err := r.db.BeginTxx(ctx, nil)
 	if err != nil {
 		return false, err
 	}
 	defer func() { _ = tx.Rollback() }()
 
+	now := time.Now().UTC()
 	res, err := tx.ExecContext(ctx, `
-		UPDATE refresh_tokens SET revoked_at = ? WHERE token_hash = ? AND revoked_at IS NULL
-	`, time.Now().UTC(), oldHash)
+		UPDATE refresh_tokens SET revoked_at = ?, last_used_at = ?, last_ip = ? WHERE token_hash = ? AND revoked_at IS NULL
+	`, now, now, shared.NullableTruncated(meta.ClientIP, 45), oldHash)
 	if err != nil {
 		return false, err
 	}
@@ -99,9 +100,9 @@ func (r *Repository) RotateRefreshToken(ctx context.Context, oldHash string, use
 		return false, err
 	}
 	if _, err := tx.ExecContext(ctx, `
-		INSERT INTO refresh_tokens (user_id, family_id, token_hash, expires_at)
-		VALUES (?, ?, ?, ?)
-	`, userID, familyID, newHash, expiresAt); err != nil {
+		INSERT INTO refresh_tokens (user_id, family_id, token_hash, client_type, device_name, last_ip, last_used_at, expires_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+	`, userID, familyID, newHash, clientType, shared.NullableTruncated(meta.DeviceName, 128), shared.NullableTruncated(meta.ClientIP, 45), now, expiresAt); err != nil {
 		return false, err
 	}
 	return true, tx.Commit()
@@ -113,6 +114,38 @@ func (r *Repository) RevokeFamily(ctx context.Context, familyID string) error {
 		UPDATE refresh_tokens SET revoked_at = ? WHERE family_id = ? AND revoked_at IS NULL
 	`, time.Now().UTC(), familyID)
 	return err
+}
+
+// RevokeCLIFamilyByToken revokes the family of a CLI refresh token.
+func (r *Repository) RevokeCLIFamilyByToken(ctx context.Context, tokenHash string) error {
+	_, err := dbutil.ExecSQL(ctx, r.db, "user.RevokeCLIFamilyByToken", `
+		UPDATE refresh_tokens rt
+		JOIN (
+			SELECT family_id FROM refresh_tokens WHERE token_hash = ? AND client_type = ? LIMIT 1
+		) target ON target.family_id = rt.family_id
+		SET rt.revoked_at = ?
+		WHERE rt.revoked_at IS NULL
+	`, tokenHash, shared.ClientTypeCLI, time.Now().UTC())
+	return err
+}
+
+func (r *Repository) ListCLISessions(ctx context.Context, userID int64) ([]shared.CLISessionSummary, error) {
+	sessions := []shared.CLISessionSummary{}
+	err := dbutil.SelectSQL(ctx, r.db, "user.ListCLISessions", &sessions, `
+		SELECT family_id, device_name, last_ip, last_used_at, expires_at, created_at
+		FROM refresh_tokens
+		WHERE user_id = ? AND client_type = ? AND revoked_at IS NULL AND expires_at > ?
+		ORDER BY COALESCE(last_used_at, created_at) DESC
+	`, userID, shared.ClientTypeCLI, time.Now().UTC())
+	return sessions, err
+}
+
+func (r *Repository) RevokeCLISession(ctx context.Context, userID int64, familyID string) error {
+	return dbutil.ExecMatched(ctx, r.db, "user.RevokeCLISession", `
+		UPDATE refresh_tokens
+		SET revoked_at = ?
+		WHERE user_id = ? AND family_id = ? AND client_type = ? AND revoked_at IS NULL
+	`, time.Now().UTC(), userID, familyID, shared.ClientTypeCLI)
 }
 
 func (r *Repository) RevokeRefreshToken(ctx context.Context, tokenHash string) error {

@@ -53,7 +53,7 @@ func (s *Service) Login(ctx context.Context, req LoginRequest, clientIP string) 
 	}
 	s.attempts.reset(email, clientIP)
 
-	response, refresh, err := s.issueTokens(ctx, user, token.NewFamilyID())
+	response, refresh, err := s.issueTokens(ctx, user, token.NewFamilyID(), shared.ClientTypeWeb, SessionMeta{ClientIP: clientIP}, s.tokens.RefreshTTL())
 	if err != nil {
 		return LoginResponse{}, "", err
 	}
@@ -63,10 +63,50 @@ func (s *Service) Login(ctx context.Context, req LoginRequest, clientIP string) 
 }
 
 func (s *Service) IssueTokens(ctx context.Context, user shared.AuthUser) (LoginResponse, string, error) {
-	return s.issueTokens(ctx, user, token.NewFamilyID())
+	return s.issueTokens(ctx, user, token.NewFamilyID(), shared.ClientTypeWeb, SessionMeta{}, s.tokens.RefreshTTL())
 }
 
-func (s *Service) issueTokens(ctx context.Context, user shared.AuthUser, familyID string) (LoginResponse, string, error) {
+func (s *Service) FindActiveUser(ctx context.Context, userID int64) (shared.AuthUser, error) {
+	return s.repo.FindAuthUserByID(ctx, userID)
+}
+
+// IssueCLITokens issues an access JWT and a CLI-scoped refresh token (never
+// transported via browser cookies).
+func (s *Service) IssueCLITokens(ctx context.Context, user shared.AuthUser, meta SessionMeta) (CLISessionResponse, error) {
+	ttl := s.tokens.CLIRefreshTTL()
+	response, refresh, err := s.issueTokens(ctx, user, token.NewFamilyID(), shared.ClientTypeCLI, meta, ttl)
+	if err != nil {
+		return CLISessionResponse{}, err
+	}
+	return CLISessionResponse{
+		LoginResponse:    response,
+		ExpiresIn:        int(s.tokens.AccessTTL().Seconds()),
+		RefreshToken:     refresh,
+		RefreshExpiresIn: int(ttl.Seconds()),
+	}, nil
+}
+
+func (s *Service) RevokeCLIRefreshToken(ctx context.Context, refreshToken string) error {
+	trimmed := strings.TrimSpace(refreshToken)
+	if trimmed == "" {
+		return nil
+	}
+	return s.repo.RevokeCLIFamilyByToken(ctx, token.HashSecret(trimmed))
+}
+
+func (s *Service) ListCLISessions(ctx context.Context, userID int64) ([]shared.CLISessionSummary, error) {
+	return s.repo.ListCLISessions(ctx, userID)
+}
+
+func (s *Service) RevokeCLISession(ctx context.Context, userID int64, familyID string) error {
+	err := s.repo.RevokeCLISession(ctx, userID, strings.TrimSpace(familyID))
+	if errors.Is(err, sql.ErrNoRows) {
+		return errorcode.NotFoundError{Msg: "CLI session not found"}
+	}
+	return err
+}
+
+func (s *Service) issueTokens(ctx context.Context, user shared.AuthUser, familyID, clientType string, meta SessionMeta, refreshTTL time.Duration) (LoginResponse, string, error) {
 	response, err := s.buildAuthContextResponse(ctx, user)
 	if err != nil {
 		return LoginResponse{}, "", err
@@ -78,8 +118,8 @@ func (s *Service) issueTokens(ctx context.Context, user shared.AuthUser, familyI
 	}
 
 	raw, hash := token.GenerateRefreshToken()
-	expiresAt := time.Now().UTC().Add(s.tokens.RefreshTTL())
-	if err := s.repo.InsertRefreshToken(ctx, user.ID, familyID, hash, expiresAt); err != nil {
+	expiresAt := time.Now().UTC().Add(refreshTTL)
+	if err := s.repo.InsertRefreshToken(ctx, user.ID, familyID, hash, clientType, meta, expiresAt); err != nil {
 		return LoginResponse{}, "", fmt.Errorf("failed to issue refresh token: %w", err)
 	}
 

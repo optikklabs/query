@@ -29,6 +29,8 @@ auth:
   jwt_secret: ""
   access_ttl_ms: 900000
   refresh_ttl_ms: 604800000
+  cli_refresh_ttl_ms: 2592000000
+  app_base_url: "http://localhost:3000"
   refresh_cookie_name: optikk_refresh
   cookie_domain: ""
   cookie_secure: false

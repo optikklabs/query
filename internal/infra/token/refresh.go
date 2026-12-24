@@ -32,6 +32,14 @@ func NewFamilyID() string {
 	return uuid.NewString()
 }
 
+func (s *Service) AccessTTL() time.Duration {
+	return s.accessTTL
+}
+
 func (s *Service) RefreshTTL() time.Duration {
 	return s.refreshTTL
+}
+
+func (s *Service) CLIRefreshTTL() time.Duration {
+	return s.cliRefreshTTL
 }

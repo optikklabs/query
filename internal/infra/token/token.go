@@ -40,17 +40,19 @@ type resetClaims struct {
 }
 
 type Service struct {
-	secret     []byte
-	accessTTL  time.Duration
-	refreshTTL time.Duration
-	cookie     cookieOpts
+	secret        []byte
+	accessTTL     time.Duration
+	refreshTTL    time.Duration
+	cliRefreshTTL time.Duration
+	cookie        cookieOpts
 }
 
 func NewService(cfg config.Config) *Service {
 	return &Service{
-		secret:     []byte(cfg.Auth.JWTSecret),
-		accessTTL:  cfg.AccessTokenTTL(),
-		refreshTTL: cfg.RefreshTokenTTL(),
+		secret:        []byte(cfg.Auth.JWTSecret),
+		accessTTL:     cfg.AccessTokenTTL(),
+		refreshTTL:    cfg.RefreshTokenTTL(),
+		cliRefreshTTL: cfg.CLIRefreshTokenTTL(),
 		cookie: cookieOpts{
 			name:     cfg.Auth.RefreshCookieName,
 			domain:   cfg.Auth.CookieDomain,

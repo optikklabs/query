@@ -4,6 +4,8 @@ import (
 	"log/slog"
 	"net/http"
 
+	"github.com/go-chi/chi/v5"
+
 	"github.com/optikklabs/query/internal/infra/token"
 	"github.com/optikklabs/query/internal/modules/user/shared"
 	"github.com/optikklabs/query/internal/shared/errorcode"
@@ -100,4 +102,51 @@ func (h *Handler) ChangePassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httputil.RespondOK(w, shared.MessageResponse{Message: "Password changed successfully."})
+}
+
+func (h *Handler) CLIRefresh(w http.ResponseWriter, r *http.Request) {
+	var req CLIRefreshRequest
+	if !httputil.BindJSON(w, r, &req) {
+		return
+	}
+	resp, err := h.Service.RefreshCLI(r.Context(), req.RefreshToken, SessionMeta{ClientIP: httputil.ClientIP(r)})
+	if err != nil {
+		httputil.RespondServiceError(w, r, err, "Failed to refresh CLI session")
+		return
+	}
+	httputil.RespondOK(w, resp)
+}
+
+func (h *Handler) CLIRevoke(w http.ResponseWriter, r *http.Request) {
+	var req CLIRevokeRequest
+	if !httputil.BindJSON(w, r, &req) {
+		return
+	}
+	if err := h.Service.RevokeCLIRefreshToken(r.Context(), req.RefreshToken); err != nil {
+		httputil.RespondServiceError(w, r, err, "Failed to revoke CLI session")
+		return
+	}
+	httputil.RespondOK(w, shared.MessageResponse{Message: "Revoked"})
+}
+
+func (h *Handler) ListCLISessions(w http.ResponseWriter, r *http.Request) {
+	sessions, err := h.Service.ListCLISessions(r.Context(), httputil.Tenant(r).UserID)
+	if err != nil {
+		httputil.RespondServiceError(w, r, err, "Failed to list CLI sessions")
+		return
+	}
+	httputil.RespondOK(w, sessions)
+}
+
+func (h *Handler) RevokeCLISession(w http.ResponseWriter, r *http.Request) {
+	familyID := chi.URLParam(r, "familyId")
+	if familyID == "" {
+		httputil.RespondErrorWithCause(w, r, http.StatusBadRequest, errorcode.Validation, "familyId is required", nil)
+		return
+	}
+	if err := h.Service.RevokeCLISession(r.Context(), httputil.Tenant(r).UserID, familyID); err != nil {
+		httputil.RespondServiceError(w, r, err, "Failed to revoke CLI session")
+		return
+	}
+	httputil.RespondOK(w, shared.MessageResponse{Message: "Session revoked"})
 }

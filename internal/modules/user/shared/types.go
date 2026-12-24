@@ -5,8 +5,10 @@ import (
 )
 
 const (
-	RoleAdmin  = "admin"
-	RoleMember = "member"
+	RoleAdmin     = "admin"
+	RoleMember    = "member"
+	ClientTypeWeb = "web"
+	ClientTypeCLI = "cli"
 )
 
 func IsValidRole(role string) bool {
@@ -33,25 +35,41 @@ type UserRecord struct {
 }
 
 type RefreshTokenRecord struct {
-	ID        int64      `db:"id"`
-	UserID    int64      `db:"user_id"`
-	FamilyID  string     `db:"family_id"`
-	TokenHash string     `db:"token_hash"`
-	ExpiresAt time.Time  `db:"expires_at"`
-	RevokedAt *time.Time `db:"revoked_at"`
-	CreatedAt time.Time  `db:"created_at"`
+	ID         int64      `db:"id"`
+	UserID     int64      `db:"user_id"`
+	FamilyID   string     `db:"family_id"`
+	TokenHash  string     `db:"token_hash"`
+	ClientType string     `db:"client_type"`
+	DeviceName *string    `db:"device_name"`
+	LastIP     *string    `db:"last_ip"`
+	LastUsedAt *time.Time `db:"last_used_at"`
+	ExpiresAt  time.Time  `db:"expires_at"`
+	RevokedAt  *time.Time `db:"revoked_at"`
+	CreatedAt  time.Time  `db:"created_at"`
+}
+
+type CLISessionSummary struct {
+	FamilyID   string     `db:"family_id" json:"familyId"`
+	DeviceName *string    `db:"device_name" json:"deviceName,omitempty"`
+	LastIP     *string    `db:"last_ip" json:"lastIp,omitempty"`
+	LastUsedAt *time.Time `db:"last_used_at" json:"lastUsedAt,omitempty"`
+	ExpiresAt  time.Time  `db:"expires_at" json:"expiresAt"`
+	CreatedAt  time.Time  `db:"created_at" json:"createdAt"`
 }
 
 type DeviceCodeRecord struct {
-	ID           int64      `db:"id"`
-	DeviceCode   string     `db:"device_code"`
-	UserCode     string     `db:"user_code"`
-	UserID       *int64     `db:"user_id"`
-	ApprovedAt   *time.Time `db:"approved_at"`
-	ConsumedAt   *time.Time `db:"consumed_at"`
-	LastPolledAt *time.Time `db:"last_polled_at"`
-	ExpiresAt    time.Time  `db:"expires_at"`
-	CreatedAt    time.Time  `db:"created_at"`
+	ID             int64      `db:"id"`
+	DeviceCodeHash string     `db:"device_code_hash"`
+	UserCode       string     `db:"user_code"`
+	UserID         *int64     `db:"user_id"`
+	DeviceName     *string    `db:"device_name"`
+	ClientIP       *string    `db:"client_ip"`
+	ApprovedAt     *time.Time `db:"approved_at"`
+	DeniedAt       *time.Time `db:"denied_at"`
+	ConsumedAt     *time.Time `db:"consumed_at"`
+	LastPolledAt   *time.Time `db:"last_polled_at"`
+	ExpiresAt      time.Time  `db:"expires_at"`
+	CreatedAt      time.Time  `db:"created_at"`
 }
 
 type TenantRecord struct {

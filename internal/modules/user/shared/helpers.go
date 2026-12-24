@@ -56,6 +56,18 @@ func NullableString(s string) *string {
 	return &trimmed
 }
 
+// NullableTruncated trims s, caps it at limit bytes, and returns nil if blank.
+func NullableTruncated(s string, limit int) *string {
+	trimmed := strings.TrimSpace(s)
+	if trimmed == "" {
+		return nil
+	}
+	if len(trimmed) > limit {
+		trimmed = trimmed[:limit]
+	}
+	return &trimmed
+}
+
 // NormalizeEmail trims and lowercases an address and reports whether it is
 // a bare, well-formed email address.
 func NormalizeEmail(raw string) (string, bool) {

@@ -3,6 +3,7 @@ package config
 import (
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -71,8 +72,12 @@ func (c Config) Validate() error {
 	if len(c.Auth.JWTSecret) < minJWTSecretLen {
 		return fmt.Errorf("auth.jwt_secret must be at least %d bytes", minJWTSecretLen)
 	}
-	if c.Auth.AccessTTLMs <= 0 || c.Auth.RefreshTTLMs <= 0 {
-		return errors.New("auth.access_ttl_ms and auth.refresh_ttl_ms must be positive")
+	if c.Auth.AccessTTLMs <= 0 || c.Auth.RefreshTTLMs <= 0 || c.Auth.CLIRefreshTTLMs <= 0 {
+		return errors.New("auth.access_ttl_ms, auth.refresh_ttl_ms, and auth.cli_refresh_ttl_ms must be positive")
+	}
+	appURL, err := url.Parse(strings.TrimSpace(c.Auth.AppBaseURL))
+	if err != nil || (appURL.Scheme != "http" && appURL.Scheme != "https") || appURL.Host == "" {
+		return errors.New("auth.app_base_url must be a valid http or https URL")
 	}
 	if !slices.Contains(CookieSameSiteModes, c.Auth.CookieSameSite) {
 		return fmt.Errorf("auth.cookie_same_site must be one of %v", CookieSameSiteModes)
@@ -180,6 +185,8 @@ func setDefaults(v *viper.Viper) {
 	v.SetDefault("auth.jwt_secret", "")
 	v.SetDefault("auth.access_ttl_ms", 900000)
 	v.SetDefault("auth.refresh_ttl_ms", 604800000)
+	v.SetDefault("auth.cli_refresh_ttl_ms", 2592000000)
+	v.SetDefault("auth.app_base_url", "https://app.optikk.in")
 	v.SetDefault("auth.refresh_cookie_name", "optikk_refresh")
 	v.SetDefault("auth.cookie_domain", "")
 	v.SetDefault("auth.cookie_secure", false)
