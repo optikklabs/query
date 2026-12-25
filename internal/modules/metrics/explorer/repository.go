@@ -44,50 +44,36 @@ func (r *Repository) ListMetricNames(ctx context.Context, tenantID, startMs, end
 	return rows, err
 }
 
+func (r *Repository) listTagValues(ctx context.Context, tenantID, startMs, endMs int64, metricName, col, op string) ([]tagValueDTO, error) {
+	query := `
+		SELECT ` + col + ` AS tag_value,
+		       uniqExact(fingerprint) AS count
+		FROM optikk.metrics_series
+		PREWHERE tenant_id     = @tenantID
+		     AND timestamp >= @start AND timestamp < @end
+		     AND metric_name = @metricName
+		WHERE ` + col + ` != ''
+		GROUP BY tag_value
+		ORDER BY count DESC, tag_value ASC
+		LIMIT 100`
+	args := append(chargs.RangeArgs(tenantID, startMs, endMs),
+		clickhouse.Named("metricName", metricName),
+	)
+	var rows []tagValueDTO
+	err := dbutil.SelectCH(dbutil.OverviewCtx(ctx), r.db, op, &rows, query, args...)
+	return rows, err
+}
+
 func (r *Repository) ListResourceTagValues(ctx context.Context, tenantID, startMs, endMs int64, metricName, canonical string) ([]tagValueDTO, error) {
 	col := seriesResourceColumn(canonical)
 	if col == "" {
 		return nil, nil
 	}
-	query := `
-		SELECT ` + col + ` AS tag_value,
-		       uniqExact(fingerprint) AS count
-		FROM optikk.metrics_series
-		PREWHERE tenant_id     = @tenantID
-		     AND timestamp >= @start AND timestamp < @end
-		     AND metric_name = @metricName
-		WHERE ` + col + ` != ''
-		GROUP BY tag_value
-		ORDER BY count DESC, tag_value ASC
-		LIMIT 100`
-	args := append(chargs.RangeArgs(tenantID, startMs, endMs),
-		clickhouse.Named("metricName", metricName),
-	)
-	var rows []tagValueDTO
-	err := dbutil.SelectCH(dbutil.OverviewCtx(ctx), r.db, "metrics.ListResourceTagValues", &rows, query, args...)
-	return rows, err
+	return r.listTagValues(ctx, tenantID, startMs, endMs, metricName, col, "metrics.ListResourceTagValues")
 }
 
 func (r *Repository) ListAttributeTagValues(ctx context.Context, tenantID, startMs, endMs int64, metricName, tagKey string) ([]tagValueDTO, error) {
-	col := filter.AttrColumn(tagKey)
-	query := `
-		SELECT ` + col + ` AS tag_value,
-		       uniqExact(fingerprint) AS count
-		FROM optikk.metrics_series
-		PREWHERE tenant_id     = @tenantID
-		     AND timestamp >= @start AND timestamp < @end
-		     AND metric_name = @metricName
-		WHERE ` + col + ` != ''
-		GROUP BY tag_value
-		ORDER BY count DESC, tag_value ASC
-		LIMIT 100`
-
-	args := append(chargs.RangeArgs(tenantID, startMs, endMs),
-		clickhouse.Named("metricName", metricName),
-	)
-	var rows []tagValueDTO
-	err := dbutil.SelectCH(dbutil.OverviewCtx(ctx), r.db, "metrics.ListAttributeTagValues", &rows, query, args...)
-	return rows, err
+	return r.listTagValues(ctx, tenantID, startMs, endMs, metricName, filter.AttrColumn(tagKey), "metrics.ListAttributeTagValues")
 }
 
 func (r *Repository) ListMetricTagKeys(ctx context.Context, tenantID, startMs, endMs int64, metricName string) ([]string, error) {
@@ -197,6 +183,13 @@ func (r *Repository) QueryRollupSeries(ctx context.Context, f filter.Filters) ([
 	return rows, err
 }
 
+func metricsPrewhere(fromTable, where string) string {
+	return `FROM ` + fromTable + `
+		PREWHERE tenant_id     = @tenantID
+		     AND metric_name = @metricName
+		     AND timestamp >= @start AND timestamp < @end` + where
+}
+
 func deltaRollupSQL(fromTable, where, selectCols, groupByCols string) string {
 	return `
 		SELECT ` + selectCols + `,
@@ -206,10 +199,7 @@ func deltaRollupSQL(fromTable, where, selectCols, groupByCols string) string {
 		       max(val_max)    AS val_max,
 		       sum(hist_sum)   AS hist_sum,
 		       sum(hist_count) AS hist_count
-		FROM ` + fromTable + `
-		PREWHERE tenant_id     = @tenantID
-		     AND metric_name = @metricName
-		     AND timestamp >= @start AND timestamp < @end` + where + `
+		` + metricsPrewhere(fromTable, where) + `
 		GROUP BY ` + groupByCols + `
 		ORDER BY bucket_at ASC
 		SETTINGS max_execution_time = 30`
@@ -219,10 +209,7 @@ func histogramQuantileSQL(fromTable, where, selectCols, groupByCols string) stri
 	return `
 		SELECT ` + selectCols + `,
 		       quantilesPrometheusHistogramMerge(0.5, 0.95, 0.99)(latency_state) AS quantiles
-		FROM ` + fromTable + `
-		PREWHERE tenant_id     = @tenantID
-		     AND metric_name = @metricName
-		     AND timestamp >= @start AND timestamp < @end` + where + `
+		` + metricsPrewhere(fromTable, where) + `
 		GROUP BY ` + groupByCols + `
 		ORDER BY bucket_at ASC
 		SETTINGS max_execution_time = 30`
@@ -238,10 +225,7 @@ func cumulativeRollupSQL(fromTable, where, selectCols, groupByCols string, group
 		per_series AS (
 			SELECT fingerprint, timestamp AS sample_at, ` + selectCols + `,
 			       max(value) AS cval
-			FROM ` + fromTable + `
-			PREWHERE tenant_id     = @tenantID
-			     AND metric_name = @metricName
-			     AND timestamp >= @start AND timestamp < @end` + where + `
+			` + metricsPrewhere(fromTable, where) + `
 			GROUP BY fingerprint, sample_at, ` + groupByCols + `
 		),
 		increases AS (

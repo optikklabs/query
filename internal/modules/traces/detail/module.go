@@ -1,11 +1,11 @@
-package traces
+package detail
 
 import (
 	"github.com/ClickHouse/clickhouse-go/v2"
 	"github.com/go-chi/chi/v5"
 
-	"github.com/optikklabs/query/internal/modules/traces/repository"
-	"github.com/optikklabs/query/internal/modules/traces/service"
+	"github.com/optikklabs/query/internal/modules/traces/detail/repository"
+	"github.com/optikklabs/query/internal/modules/traces/detail/service"
 )
 
 func NewModule(nativeQuerier clickhouse.Conn) *Module {

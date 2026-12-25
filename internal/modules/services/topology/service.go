@@ -4,11 +4,8 @@ import (
 	"context"
 
 	"golang.org/x/sync/errgroup"
-)
 
-const (
-	unhealthyErrorRate = 5.0
-	degradedErrorRate  = 1.0
+	topo "github.com/optikklabs/query/internal/shared/topology"
 )
 
 type Service struct {
@@ -19,7 +16,7 @@ func NewService(repo *Repository) *Service {
 	return &Service{repo: repo}
 }
 
-func (s *Service) GetTopology(ctx context.Context, tenantID, startMs, endMs int64, focusService string) (TopologyResponse, error) {
+func (s *Service) GetTopology(ctx context.Context, tenantID, startMs, endMs int64, focusService string) (topo.TopologyResponse, error) {
 	var (
 		nodeRows []nodeAggRow
 		edgeRows []edgeAggRow
@@ -43,23 +40,23 @@ func (s *Service) GetTopology(ctx context.Context, tenantID, startMs, endMs int6
 		return nil
 	})
 	if err := g.Wait(); err != nil {
-		return TopologyResponse{}, err
+		return topo.TopologyResponse{}, err
 	}
 
-	graph := BuildGraph(nodeAggsFromRows(nodeRows), edgeAggsFromRows(edgeRows))
+	graph := topo.BuildGraph(nodeAggsFromRows(nodeRows), edgeAggsFromRows(edgeRows))
 	nodes, edges := graph.Nodes, graph.Edges
 
 	if focusService != "" {
 		nodes, edges = filterNeighborhood(nodes, edges, focusService)
 	}
 
-	return TopologyResponse{Nodes: nodes, Edges: edges}, nil
+	return topo.TopologyResponse{Nodes: nodes, Edges: edges}, nil
 }
 
-func nodeAggsFromRows(rows []nodeAggRow) []NodeAgg {
-	out := make([]NodeAgg, len(rows))
+func nodeAggsFromRows(rows []nodeAggRow) []topo.NodeAgg {
+	out := make([]topo.NodeAgg, len(rows))
 	for i, r := range rows {
-		out[i] = NodeAgg{
+		out[i] = topo.NodeAgg{
 			Service:      r.ServiceName,
 			RequestCount: int64(r.RequestCount),
 			ErrorCount:   int64(r.ErrorCount),
@@ -71,10 +68,10 @@ func nodeAggsFromRows(rows []nodeAggRow) []NodeAgg {
 	return out
 }
 
-func edgeAggsFromRows(rows []edgeAggRow) []EdgeAgg {
-	out := make([]EdgeAgg, len(rows))
+func edgeAggsFromRows(rows []edgeAggRow) []topo.EdgeAgg {
+	out := make([]topo.EdgeAgg, len(rows))
 	for i, r := range rows {
-		out[i] = EdgeAgg{
+		out[i] = topo.EdgeAgg{
 			Source:     r.Source,
 			Target:     r.Target,
 			CallCount:  int64(r.CallCount),
@@ -86,9 +83,9 @@ func edgeAggsFromRows(rows []edgeAggRow) []EdgeAgg {
 	return out
 }
 
-func filterNeighborhood(nodes []ServiceNode, edges []ServiceEdge, focus string) ([]ServiceNode, []ServiceEdge) {
+func filterNeighborhood(nodes []topo.ServiceNode, edges []topo.ServiceEdge, focus string) ([]topo.ServiceNode, []topo.ServiceEdge) {
 	keep := map[string]struct{}{focus: {}}
-	keepEdges := make([]ServiceEdge, 0, len(edges))
+	keepEdges := make([]topo.ServiceEdge, 0, len(edges))
 	for _, e := range edges {
 		if e.Source == focus || e.Target == focus {
 			keepEdges = append(keepEdges, e)
@@ -96,7 +93,7 @@ func filterNeighborhood(nodes []ServiceNode, edges []ServiceEdge, focus string) 
 			keep[e.Target] = struct{}{}
 		}
 	}
-	keepNodes := make([]ServiceNode, 0, len(keep))
+	keepNodes := make([]topo.ServiceNode, 0, len(keep))
 	for _, n := range nodes {
 		if _, ok := keep[n.Name]; ok {
 			keepNodes = append(keepNodes, n)

@@ -5,12 +5,12 @@ import (
 
 	"golang.org/x/sync/errgroup"
 
-	"github.com/optikklabs/query/internal/infra/timebucket"
-	"github.com/optikklabs/query/internal/modules/infrastructure/infraconsts"
 	"github.com/optikklabs/query/internal/modules/services/redfleet/filter"
 	"github.com/optikklabs/query/internal/modules/services/redfleet/models"
 	"github.com/optikklabs/query/internal/shared/httputil"
+	"github.com/optikklabs/query/internal/shared/infraconsts"
 	"github.com/optikklabs/query/internal/shared/metrics"
+	"github.com/optikklabs/query/internal/shared/timebucket"
 )
 
 var summaryMetrics = []string{

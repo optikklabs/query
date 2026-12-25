@@ -1,9 +1,9 @@
-package traces
+package detail
 
 import (
 	"net/http"
 
-	"github.com/optikklabs/query/internal/modules/traces/service"
+	"github.com/optikklabs/query/internal/modules/traces/detail/service"
 	"github.com/optikklabs/query/internal/shared/errorcode"
 	"github.com/optikklabs/query/internal/shared/httputil"
 )

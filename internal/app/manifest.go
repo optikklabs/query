@@ -11,9 +11,9 @@ import (
 	"github.com/optikklabs/query/internal/modules/deployments"
 	"github.com/optikklabs/query/internal/modules/infrastructure"
 	ingestion "github.com/optikklabs/query/internal/modules/ingestion"
-	llm "github.com/optikklabs/query/internal/modules/llm"
 	llm_datasets "github.com/optikklabs/query/internal/modules/llm/datasets"
 	llm_evaluators "github.com/optikklabs/query/internal/modules/llm/evaluators"
+	llm_overview "github.com/optikklabs/query/internal/modules/llm/overview"
 	llm_playground "github.com/optikklabs/query/internal/modules/llm/playground"
 	llm_prompts "github.com/optikklabs/query/internal/modules/llm/prompts"
 	llm_providerkeys "github.com/optikklabs/query/internal/modules/llm/providerkeys"
@@ -27,7 +27,7 @@ import (
 	services_errors "github.com/optikklabs/query/internal/modules/services/errors"
 	services_redfleet "github.com/optikklabs/query/internal/modules/services/redfleet"
 	services_topology "github.com/optikklabs/query/internal/modules/services/topology"
-	"github.com/optikklabs/query/internal/modules/traces"
+	traces_detail "github.com/optikklabs/query/internal/modules/traces/detail"
 	traces_explorer "github.com/optikklabs/query/internal/modules/traces/explorer"
 	user_auth "github.com/optikklabs/query/internal/modules/user/auth"
 	user_device "github.com/optikklabs/query/internal/modules/user/device"
@@ -53,7 +53,7 @@ func configuredModules(infraDeps *Infra) []Module {
 		infrastructure.NewModule(ch),
 		metrics_explorer.NewModule(ch),
 		ingestion.NewModule(ch, infraDeps.Config.Billing),
-		llm.NewModule(ch),
+		llm_overview.NewModule(ch),
 		llm_scores.NewModule(ch),
 		llm_sessions.NewModule(ch),
 		llm_users.NewModule(ch),
@@ -67,7 +67,7 @@ func configuredModules(infraDeps *Infra) []Module {
 		saturation_database.NewModule(ch),
 		saturation_kafka.NewModule(ch),
 		services_topology.NewModule(ch),
-		traces.NewModule(ch),
+		traces_detail.NewModule(ch),
 		traces_explorer.NewModule(ch),
 
 		user_auth.NewModule(authService, infraDeps.Tokens),

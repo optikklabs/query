@@ -10,7 +10,7 @@ import (
 	"github.com/ClickHouse/clickhouse-go/v2"
 	"github.com/go-chi/chi/v5"
 
-	"github.com/optikklabs/query/internal/modules/alerting/dispatch"
+	"github.com/optikklabs/query/internal/modules/alerting/shared/dispatch"
 	"github.com/optikklabs/query/internal/modules/alerting/shared/query"
 )
 

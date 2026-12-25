@@ -7,11 +7,11 @@ import (
 	"github.com/ClickHouse/clickhouse-go/v2"
 
 	dbutil "github.com/optikklabs/query/internal/infra/database"
-	"github.com/optikklabs/query/internal/infra/timebucket"
 	"github.com/optikklabs/query/internal/modules/logs/filter"
 	"github.com/optikklabs/query/internal/modules/logs/models"
 	"github.com/optikklabs/query/internal/shared/chargs"
 	"github.com/optikklabs/query/internal/shared/filterutil"
+	"github.com/optikklabs/query/internal/shared/timebucket"
 )
 
 // ListLogs returns up to limit rows; callers pass limit+1 to detect more.

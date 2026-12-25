@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/optikklabs/query/internal/modules/traces/repository"
+	"github.com/optikklabs/query/internal/modules/traces/detail/repository"
 )
 
 func TestBuildErrorPathIsDeterministic(t *testing.T) {

@@ -6,8 +6,8 @@ import (
 	"github.com/ClickHouse/clickhouse-go/v2"
 
 	dbutil "github.com/optikklabs/query/internal/infra/database"
-	"github.com/optikklabs/query/internal/modules/llm/pricing"
 	"github.com/optikklabs/query/internal/modules/llm/scores"
+	"github.com/optikklabs/query/internal/modules/llm/shared/pricing"
 	"github.com/optikklabs/query/internal/shared/chargs"
 )
 

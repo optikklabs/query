@@ -1,8 +1,8 @@
 package seriesdefs
 
 import (
-	"github.com/optikklabs/query/internal/modules/infrastructure/infraconsts"
 	"github.com/optikklabs/query/internal/modules/infrastructure/seriesgroup"
+	"github.com/optikklabs/query/internal/shared/infraconsts"
 )
 
 const (

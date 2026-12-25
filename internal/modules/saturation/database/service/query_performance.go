@@ -3,8 +3,8 @@ package service
 import (
 	"context"
 
-	"github.com/optikklabs/query/internal/infra/timebucket"
 	"github.com/optikklabs/query/internal/modules/saturation/database/models"
+	"github.com/optikklabs/query/internal/shared/timebucket"
 )
 
 func percentilePair(qs []float64) (*float64, *float64) {

@@ -9,7 +9,7 @@ import (
 	"time"
 
 	dbutil "github.com/optikklabs/query/internal/infra/database"
-	"github.com/optikklabs/query/internal/modules/alerting/dispatch"
+	"github.com/optikklabs/query/internal/modules/alerting/shared/dispatch"
 	models "github.com/optikklabs/query/internal/modules/alerting/shared/models"
 	"github.com/optikklabs/query/internal/shared/errorcode"
 )

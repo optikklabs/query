@@ -1,4 +1,4 @@
-package llm
+package overview
 
 import (
 	"context"
@@ -6,7 +6,7 @@ import (
 
 	"github.com/optikklabs/query/internal/infra/cursor"
 	dbutil "github.com/optikklabs/query/internal/infra/database"
-	"github.com/optikklabs/query/internal/modules/llm/pricing"
+	"github.com/optikklabs/query/internal/modules/llm/shared/pricing"
 	"github.com/optikklabs/query/internal/shared/errorcode"
 	"github.com/optikklabs/query/internal/shared/filterutil"
 	"github.com/optikklabs/query/internal/shared/nullable"

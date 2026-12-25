@@ -10,8 +10,8 @@ import (
 
 	dbutil "github.com/optikklabs/query/internal/infra/database"
 
-	"github.com/optikklabs/query/internal/modules/traces/models"
-	"github.com/optikklabs/query/internal/modules/traces/repository"
+	"github.com/optikklabs/query/internal/modules/traces/detail/models"
+	"github.com/optikklabs/query/internal/modules/traces/detail/repository"
 	"github.com/optikklabs/query/internal/shared/errorcode"
 	"github.com/optikklabs/query/internal/shared/nullable"
 )

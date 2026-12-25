@@ -3,8 +3,8 @@ package service
 import (
 	"slices"
 
-	"github.com/optikklabs/query/internal/modules/traces/models"
-	"github.com/optikklabs/query/internal/modules/traces/repository"
+	"github.com/optikklabs/query/internal/modules/traces/detail/models"
+	"github.com/optikklabs/query/internal/modules/traces/detail/repository"
 )
 
 // buildCriticalPath walks the longest-duration parent->child chain:

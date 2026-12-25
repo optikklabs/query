@@ -7,13 +7,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/optikklabs/query/internal/infra/timebucket"
 	"github.com/optikklabs/query/internal/modules/services/redfleet/filter"
 	"github.com/optikklabs/query/internal/modules/services/redfleet/models"
 	"github.com/optikklabs/query/internal/modules/services/redfleet/repository"
 	"github.com/optikklabs/query/internal/shared/httputil"
 	"github.com/optikklabs/query/internal/shared/metrics"
 	"github.com/optikklabs/query/internal/shared/spanstats"
+	"github.com/optikklabs/query/internal/shared/timebucket"
 )
 
 type Service struct {

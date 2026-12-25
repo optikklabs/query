@@ -6,9 +6,9 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/optikklabs/query/internal/infra/timebucket"
 	"github.com/optikklabs/query/internal/modules/metrics/filter"
 	"github.com/optikklabs/query/internal/shared/spanstats"
+	"github.com/optikklabs/query/internal/shared/timebucket"
 )
 
 func normalizeMetricType(t string) string {

@@ -12,7 +12,7 @@ import (
 	"golang.org/x/sync/errgroup"
 
 	"github.com/optikklabs/query/internal/infra/metrics"
-	"github.com/optikklabs/query/internal/modules/alerting/dispatch"
+	"github.com/optikklabs/query/internal/modules/alerting/shared/dispatch"
 	"github.com/optikklabs/query/internal/modules/alerting/shared/expr"
 	models "github.com/optikklabs/query/internal/modules/alerting/shared/models"
 	"github.com/optikklabs/query/internal/modules/alerting/shared/query"

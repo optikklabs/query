@@ -6,10 +6,10 @@ import (
 	"github.com/ClickHouse/clickhouse-go/v2"
 
 	dbutil "github.com/optikklabs/query/internal/infra/database"
-	"github.com/optikklabs/query/internal/infra/timebucket"
 	"github.com/optikklabs/query/internal/modules/services/errors/models"
 	"github.com/optikklabs/query/internal/shared/chargs"
 	"github.com/optikklabs/query/internal/shared/errorgroups"
+	"github.com/optikklabs/query/internal/shared/timebucket"
 )
 
 // ErrorGroupDetailRow returns sql.ErrNoRows when the group has no errors in

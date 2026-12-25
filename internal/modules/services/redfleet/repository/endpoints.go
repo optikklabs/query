@@ -6,11 +6,11 @@ import (
 	"github.com/ClickHouse/clickhouse-go/v2"
 
 	dbutil "github.com/optikklabs/query/internal/infra/database"
-	"github.com/optikklabs/query/internal/infra/timebucket"
 	"github.com/optikklabs/query/internal/modules/services/redfleet/filter"
 	"github.com/optikklabs/query/internal/modules/services/redfleet/models"
 	"github.com/optikklabs/query/internal/shared/chargs"
 	"github.com/optikklabs/query/internal/shared/spanstats"
+	"github.com/optikklabs/query/internal/shared/timebucket"
 )
 
 func endpointCursorFilter(cursor *models.TopEndpointsCursor) string {
@@ -78,7 +78,7 @@ func (r *Repository) GetTopEndpointsCombined(
 		return nil, err
 	}
 	for i := range rows {
-		rows[i].P50Ms, rows[i].P95Ms, rows[i].P99Ms = extractQS(rows[i].QS)
+		rows[i].P50Ms, rows[i].P95Ms, rows[i].P99Ms = spanstats.LatencyP50P95P99.P50P95P99(rows[i].QS)
 	}
 	return rows, nil
 }
@@ -110,7 +110,7 @@ func (r *Repository) GetTopDBQueriesCombined(
 		return nil, err
 	}
 	for i := range rows {
-		rows[i].P50Ms, rows[i].P95Ms, rows[i].P99Ms = extractQS(rows[i].QS)
+		rows[i].P50Ms, rows[i].P95Ms, rows[i].P99Ms = spanstats.LatencyP50P95P99.P50P95P99(rows[i].QS)
 	}
 	return rows, nil
 }
@@ -139,6 +139,6 @@ func (r *Repository) GetOperationBaseline(
 		return models.OperationBaselineRow{}, nil
 	}
 	row := rows[0]
-	row.P50Ms, row.P95Ms, row.P99Ms = extractQS(row.QS)
+	row.P50Ms, row.P95Ms, row.P99Ms = spanstats.LatencyP50P95P99.P50P95P99(row.QS)
 	return row, nil
 }

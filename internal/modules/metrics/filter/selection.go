@@ -3,7 +3,7 @@ package filter
 import (
 	"strings"
 
-	"github.com/optikklabs/query/internal/infra/timebucket"
+	"github.com/optikklabs/query/internal/shared/timebucket"
 )
 
 func BuildSelection(f Filters) (fromTable, where, selectCols, groupByCols string, args []any) {

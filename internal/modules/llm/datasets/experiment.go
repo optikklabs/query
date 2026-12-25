@@ -12,7 +12,7 @@ import (
 	"golang.org/x/sync/errgroup"
 
 	"github.com/optikklabs/query/internal/infra/llmproviders"
-	"github.com/optikklabs/query/internal/modules/llm/pricing"
+	"github.com/optikklabs/query/internal/modules/llm/shared/pricing"
 	"github.com/optikklabs/query/internal/shared/errorcode"
 )
 

@@ -2,6 +2,11 @@ package topology
 
 import "github.com/optikklabs/query/internal/shared/metrics"
 
+const (
+	unhealthyErrorRate = 5.0
+	degradedErrorRate  = 1.0
+)
+
 type NodeAgg struct {
 	Service      string
 	RequestCount int64

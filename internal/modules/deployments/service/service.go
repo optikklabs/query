@@ -8,13 +8,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/optikklabs/query/internal/infra/timebucket"
 	"github.com/optikklabs/query/internal/modules/deployments/models"
 	"github.com/optikklabs/query/internal/shared/errorcode"
 	"github.com/optikklabs/query/internal/shared/httputil"
 	"github.com/optikklabs/query/internal/shared/metrics"
 	"github.com/optikklabs/query/internal/shared/nullable"
 	"github.com/optikklabs/query/internal/shared/spanstats"
+	"github.com/optikklabs/query/internal/shared/timebucket"
 )
 
 // ---------------------------------------------------------------------------

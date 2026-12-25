@@ -7,9 +7,9 @@ import (
 
 	"golang.org/x/sync/errgroup"
 
-	"github.com/optikklabs/query/internal/modules/services/topology"
-	"github.com/optikklabs/query/internal/modules/traces/models"
-	"github.com/optikklabs/query/internal/modules/traces/repository"
+	"github.com/optikklabs/query/internal/modules/traces/detail/models"
+	"github.com/optikklabs/query/internal/modules/traces/detail/repository"
+	"github.com/optikklabs/query/internal/shared/topology"
 )
 
 const (

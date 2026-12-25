@@ -1,4 +1,4 @@
-package llm
+package overview
 
 import (
 	"github.com/ClickHouse/clickhouse-go/v2"

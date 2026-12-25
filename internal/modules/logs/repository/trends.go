@@ -5,8 +5,8 @@ import (
 	"time"
 
 	dbutil "github.com/optikklabs/query/internal/infra/database"
-	"github.com/optikklabs/query/internal/infra/timebucket"
 	"github.com/optikklabs/query/internal/modules/logs/filter"
+	"github.com/optikklabs/query/internal/shared/timebucket"
 )
 
 type SummaryRow struct {

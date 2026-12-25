@@ -12,23 +12,42 @@ alert evaluator and billing.
 
 ## Layout
 
-- `cmd/query` — `main`: config, signals, `app.New(cfg).Start(ctx)`.
-- `internal/app` — wiring only: infra, module manifest, router, lifecycle.
-- `internal/modules/<area>/<module>` — one package per API surface,
-  exposing `NewModule(...)` with `Name()` and `RegisterRoutes(chi.Router)`
-  (plus `Start`/`Stop` for background runners). Inside, a request flows
-  handler → service → repository. A small module keeps them in one package
-  (`handler.go`, `service.go`, `repository.go`, `dto.go`); a large one
-  splits them into `handler/`, `service/`, `repository/`, `models/`.
-  Modules never import each other's internals; shared code moves to
-  `internal/shared`.
-- `internal/infra` — clients and cross-cutting middleware (database,
-  token, cursor, secretbox, email, metrics).
-- `internal/shared` — helpers reused by several modules: `httputil`
-  (responses, params), `chargs` (ClickHouse args), `errorcode`,
-  `contracts` (response envelope), `filterutil`, `spanstats`.
+- `cmd/query` — `main`: config, logger, signals, `app.New(cfg).Start(ctx)`.
+- `internal/app` — wiring only: infra, `manifest.go` (module list),
+  `registry.go` (module interfaces), `routes.go`, lifecycle, and
+  `contract_test.go` (guards `contract.json`).
+- `internal/config` — YAML/env configuration structs.
+- `internal/modules/` — one package per API surface or worker, exposing
+  `NewModule(...)` with `Name()` and `RegisterRoutes(chi.Router)` (plus
+  `Start`/`Stop` for background runners).
+  - Single-module domains sit at 1 level (`billing`, `dashboards`,
+    `deployments`, `infrastructure`, `ingestion`, `logs`).
+  - Multi-module areas sit at 2 levels (`alerting/`, `llm/`, `metrics/`,
+    `saturation/`, `services/`, `traces/`, `user/`) with **no hybrid roots**:
+    area-local helpers live under `<area>/shared/` (e.g. `alerting/shared/`,
+    `llm/shared/`, `user/shared/`).
+  - Inside a module, small modules keep `module.go`, `handler.go`,
+    `service.go`, `repository.go`, and `models.go` (plus `dto.go` when HTTP
+    DTOs differ from domain rows) flat; large modules keep `module.go` and
+    `handler.go` flat and split `models/`, `repository/`, `service/` (and
+    optionally `filter/`). Worker-only modules omit `handler.go` (and
+    `service.go` when trivial).
+  - Modules in different areas never import each other; shared code moves to
+    `internal/shared`.
+- `internal/infra` — external clients and cross-cutting middleware (`database`,
+  `cursor`, `email`, `llmproviders`, `metrics`, `middleware`, `secretbox`,
+  `token`).
+- `internal/shared` — pure leaf-level helpers reused across modules:
+  `chargs`, `contracts`, `errorcode`, `errorgroups`, `filterutil`, `httputil`,
+  `infraconsts`, `metrics`, `nullable`, `spanfilter`, `spanstats`, `sqljson`,
+  `timebucket`, `topology`.
+- Package boundaries are reviewed manually: no cross-area imports between
+  modules; `shared` stays leaf-level; `infra` never imports `modules` or
+  `app`.
 
-## API Rules
+## API & ClickHouse Rules
+
+### API
 
 - Handlers parse and validate with `httputil` (`BindJSON`, `QueryLimit`,
   `QueryEnums`, range parsing), call one service method and answer with
@@ -44,7 +63,7 @@ alert evaluator and billing.
 - Pagination uses opaque `infra/cursor` cursors, never offsets over
   unbounded data.
 
-## ClickHouse Rules
+### ClickHouse
 
 - Every query goes through `dbutil.SelectCH` / `QueryRowCH` with a budget
   context (`OverviewCtx`, `ExplorerCtx`, `DashboardCtx`) and a stable
@@ -57,17 +76,19 @@ alert evaluator and billing.
   allowlist or a validated charset, never straight from a request.
 - Filter on `tenant_id` and the time range in `PREWHERE`.
 
-## Go Standards
+## Go Standards & Tooling
 
 These follow Effective Go, Go Code Review Comments and the bug-preventing
 parts of the Uber Go style guide. `.golangci.yml` enforces most of them;
-CI runs `go mod tidy -diff`, `go vet`, golangci-lint, `go test -race` and
-govulncheck.
+CI runs `go mod tidy -diff`, `go vet`, golangci-lint, `go test -race`, and
+`go build -o bin/query ./cmd/query`. Vulnerability scanning runs in the
+separate `vulncheck.yml` workflow.
 
 ### Tooling
 
 - `make fmt` (gofmt + goimports, imports grouped stdlib / third-party /
-  `github.com/optikklabs`), `make lint`, `make test`, `make vulncheck`.
+  `github.com/optikklabs`), `make lint`, `make test`, `make build`,
+  `make vulncheck`.
 - Fix lint findings; do not suppress them. A `//nolint` must name the
   linter and give the reason (`//nolint:nilnil // a nil cursor is the first
   page`); nolintlint rejects anything vaguer.
@@ -116,9 +137,11 @@ govulncheck.
 - A comment explains why, not what. Document an exported symbol when its
   behaviour is not obvious from its name and signature.
 
-### Tests
+## Tests
 
 - Tests are table-driven where cases share a shape. Use the standard
   `testing` package, `t.Context()` and `t.TempDir()`.
+- `TestContractSnapshot` verifies live routes and `ValidAttrOps` match
+  `contract.json`.
 - End-to-end behaviour is verified by running the stack and ingesting real
   telemetry, not by mocks of ClickHouse or Kafka.
