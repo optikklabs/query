@@ -38,7 +38,7 @@ import (
 
 func configuredModules(infraDeps *Infra) []Module {
 	ch := infraDeps.CH
-	authService := user_auth.NewService(user_auth.NewRepository(infraDeps.DB), infraDeps.Tokens, infraDeps.Config.Email)
+	authService := user_auth.NewService(user_auth.NewRepository(infraDeps.DB), infraDeps.Tokens, infraDeps.Config.Email, infraDeps.Config.Auth.AppBaseURL)
 	deviceService := user_device.NewService(user_device.NewRepository(infraDeps.DB), authService, infraDeps.Config.Auth.AppBaseURL)
 	signupService := user_signup.NewService(user_signup.NewRepository(infraDeps.DB), authService, infraDeps.Config.Email)
 	tenantService := user_tenant.NewService(user_tenant.NewRepository(infraDeps.DB), infraDeps.Config.Ingestion)

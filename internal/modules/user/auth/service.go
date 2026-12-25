@@ -23,10 +23,11 @@ type Service struct {
 	sender   PasswordResetSender
 }
 
-func NewService(repo *Repository, tokens *token.Service, emailCfg config.EmailConfig) *Service {
+func NewService(repo *Repository, tokens *token.Service, emailCfg config.EmailConfig, appBaseURL string) *Service {
 	sender := PasswordResetSender(noopPasswordResetSender{})
 	if emailCfg.ResendVerificationEnabled {
-		sender = NewResendPasswordResetSender(emailCfg.ResendAPIKey, emailCfg.From, emailCfg.VerifyBaseURL+"/reset-password")
+		resetURL := strings.TrimRight(strings.TrimSpace(appBaseURL), "/") + "/reset-password"
+		sender = NewResendPasswordResetSender(emailCfg.ResendAPIKey, emailCfg.From, resetURL)
 	}
 	return &Service{
 		repo:     repo,

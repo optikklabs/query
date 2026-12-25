@@ -57,6 +57,7 @@ func CORSMiddleware(allowedOrigins string) func(http.Handler) http.Handler {
 			if r.Method == http.MethodOptions {
 				headers.Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
 				headers.Set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Tenant-Id, traceparent, tracestate")
+				headers.Set("Access-Control-Max-Age", "86400")
 				w.WriteHeader(http.StatusNoContent)
 				return
 			}
