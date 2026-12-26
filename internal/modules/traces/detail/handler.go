@@ -28,9 +28,8 @@ func traceScope(w http.ResponseWriter, r *http.Request) (tenantID int64, traceID
 }
 
 // GetTraceDetail serves the consolidated trace view: summary, span list
-// and all derived views in one response. A trace with no spans in range
-// responds 200 with a nil summary and empty spans, matching the previous
-// /spans behaviour the UI's logs-only fallback relies on.
+// and all derived views in one response. Returns 404 when no spans exist
+// in the selected range.
 func (h *Handler) GetTraceDetail(w http.ResponseWriter, r *http.Request) {
 	tenantID, traceID, startMs, endMs, ok := traceScope(w, r)
 	if !ok {

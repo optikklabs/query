@@ -3,6 +3,7 @@ package filter
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -51,7 +52,42 @@ var singleValueOps = map[string]bool{OpEq: true, OpNeq: true, OpWildcard: true}
 
 var validOperators = map[string]bool{OpEq: true, OpNeq: true, OpIn: true, OpNotIn: true, OpWildcard: true}
 
-func negated(op string) bool { return op == OpNeq || op == OpNotIn }
+func BuildClauses(f Filters) (resourceWhere, attrWhere string, args []any) {
+	for i, t := range f.Tags {
+		bind := "mf" + strconv.Itoa(i)
+		column := AttrColumn(t.Key)
+		isResource := Canonical(t.Key) != ""
+		if isResource {
+			column = Canonical(t.Key)
+		}
+
+		var cond string
+		switch t.Operator {
+		case OpEq:
+			cond, args = column+" = @"+bind, append(args, clickhouse.Named(bind, t.Values[0]))
+		case OpNeq:
+			cond, args = column+" != @"+bind, append(args, clickhouse.Named(bind, t.Values[0]))
+		case OpIn:
+			cond, args = column+" IN @"+bind, append(args, clickhouse.Named(bind, t.Values))
+		case OpNotIn:
+			cond, args = column+" NOT IN @"+bind, append(args, clickhouse.Named(bind, t.Values))
+		default: // OpWildcard
+			cond, args = column+" LIKE @"+bind, append(args, clickhouse.Named(bind, filterutil.WildcardPattern(t.Values[0])))
+		}
+
+		if isResource {
+			resourceWhere += " AND " + cond
+			continue
+		}
+		// Only check mapContains when matching an empty string, where ClickHouse's
+		// missing-key default would otherwise look identical to an empty value.
+		if (t.Operator == OpEq && t.Values[0] == "") || (t.Operator == OpIn && slices.Contains(t.Values, "")) {
+			attrWhere += " AND mapContains(attributes, '" + t.Key + "')"
+		}
+		attrWhere += " AND " + cond
+	}
+	return resourceWhere, attrWhere, args
+}
 
 var validAggregations = map[string]bool{
 	"avg": true, "sum": true, "min": true, "max": true, "count": true,
@@ -134,69 +170,4 @@ func valueArity(op string) string {
 		return "exactly one value"
 	}
 	return "at least one value"
-}
-
-func BuildClauses(f Filters) (resourceWhere, attrWhere string, args []any) {
-	type resourceAccum struct {
-		positive []string
-		negative []string
-	}
-	resAccum := make(map[string]*resourceAccum)
-	var resourceOrder []string
-
-	rowIdx := 0
-	for _, t := range f.Tags {
-		canonical := Canonical(t.Key)
-		if canonical != "" && t.Operator != OpWildcard {
-			acc := resAccum[canonical]
-			if acc == nil {
-				acc = &resourceAccum{}
-				resAccum[canonical] = acc
-				resourceOrder = append(resourceOrder, canonical)
-			}
-			if negated(t.Operator) {
-				acc.negative = append(acc.negative, t.Values...)
-			} else {
-				acc.positive = append(acc.positive, t.Values...)
-			}
-			continue
-		}
-
-		bind := "mf" + strconv.Itoa(rowIdx)
-		rowIdx++
-		if canonical != "" {
-			resourceWhere += " AND " + canonical + " LIKE @" + bind
-			args = append(args, clickhouse.Named(bind, filterutil.WildcardPattern(t.Values[0])))
-			continue
-		}
-		column := AttrColumn(t.Key)
-		var cond string
-		switch t.Operator {
-		case OpEq:
-			cond, args = column+" = @"+bind, append(args, clickhouse.Named(bind, t.Values[0]))
-		case OpNeq:
-			cond, args = column+" != @"+bind, append(args, clickhouse.Named(bind, t.Values[0]))
-		case OpIn:
-			cond, args = column+" IN @"+bind, append(args, clickhouse.Named(bind, t.Values))
-		case OpNotIn:
-			cond, args = column+" NOT IN @"+bind, append(args, clickhouse.Named(bind, t.Values))
-		default: // OpWildcard
-			cond, args = column+" LIKE @"+bind, append(args, clickhouse.Named(bind, filterutil.WildcardPattern(t.Values[0])))
-		}
-		attrWhere += " AND mapContains(attributes, '" + t.Key + "') AND " + cond
-	}
-
-	for i, col := range resourceOrder {
-		acc, bind := resAccum[col], "mr"+strconv.Itoa(i)
-		if len(acc.positive) > 0 {
-			resourceWhere += " AND " + col + " IN @" + bind
-			args = append(args, clickhouse.Named(bind, acc.positive))
-		}
-		if len(acc.negative) > 0 {
-			resourceWhere += " AND " + col + " NOT IN @x" + bind
-			args = append(args, clickhouse.Named("x"+bind, acc.negative))
-		}
-	}
-
-	return resourceWhere, attrWhere, args
 }

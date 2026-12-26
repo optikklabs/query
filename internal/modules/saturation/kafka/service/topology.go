@@ -8,6 +8,7 @@ import (
 
 	"github.com/optikklabs/query/internal/modules/saturation/kafka/models"
 	"github.com/optikklabs/query/internal/modules/saturation/kafka/repository"
+	"github.com/optikklabs/query/internal/shared/errorcode"
 	"github.com/optikklabs/query/internal/shared/metrics"
 	"github.com/optikklabs/query/internal/shared/spanstats"
 )
@@ -39,7 +40,7 @@ func (s *Service) GetClients(ctx context.Context, tenantID, startMs, endMs int64
 
 func (s *Service) GetTopology(ctx context.Context, tenantID, startMs, endMs int64, services []string) (models.TopologyResponse, error) {
 	if len(services) == 0 {
-		return buildGraph(nil, 1), nil
+		return models.TopologyResponse{}, errorcode.ValidationError{Msg: "services is required"}
 	}
 	rows, err := s.repo.QueryEdges(ctx, tenantID, startMs, endMs, services)
 	if err != nil {

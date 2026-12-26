@@ -47,11 +47,19 @@ func (s *Service) Overview(ctx context.Context, tenantID, startMs, endMs int64) 
 	usage := splitServiceUsage(serviceRows)
 	active, top := summarizeCardinality(cardinality)
 	axis := newDateAxis(startMs, endMs)
+	logsC, logsB := axis.fill(logs)
+	spansC, spansB := axis.fill(spans)
+	metricsC, metricsB := axis.fill(metrics)
+	aligned := alignedSignals{
+		logsC: logsC, logsB: logsB,
+		spansC: spansC, spansB: spansB,
+		metricsC: metricsC, metricsB: metricsB,
+	}
 
 	return OverviewResponse{
-		Summary:             s.summaryFromUsage(axis, logs, spans, metrics, active, top, endMs),
-		Cost:                s.costFromUsage(logs, spans, metrics, endMs),
-		TimeseriesByType:    timeseriesByType(axis, logs, spans, metrics),
+		Summary:             s.summaryFromUsage(axis, aligned, active, top, endMs),
+		Cost:                s.costFromUsage(aligned, endMs),
+		TimeseriesByType:    timeseriesByType(axis, aligned),
 		TimeseriesByService: timeseriesByServiceRows(axis, usage.dailyLogs, usage.dailySpans),
 		Services:            servicesFromUsage(axis, usage, series),
 	}, nil
@@ -107,8 +115,19 @@ func splitServiceUsage(rows []serviceUsageRow) serviceUsageSets {
 			}
 		}
 
-		target := usageTotalsMap(row.Signal, current, currentLogs, currentSpans, previousLogs, previousSpans)
-		if target == nil {
+		var target map[string]*svcCountRow
+		switch row.Signal {
+		case "logs":
+			target = previousLogs
+			if current {
+				target = currentLogs
+			}
+		case "spans":
+			target = previousSpans
+			if current {
+				target = currentSpans
+			}
+		default:
 			continue
 		}
 		value := target[row.Service]
@@ -123,38 +142,16 @@ func splitServiceUsage(rows []serviceUsageRow) serviceUsageSets {
 		}
 	}
 
-	out.logTotals = mapValues(currentLogs)
-	out.spanTotals = mapValues(currentSpans)
-	out.priorLogs = mapValues(previousLogs)
-	out.priorSpans = mapValues(previousSpans)
+	for _, pair := range []struct {
+		dst *[]svcCountRow
+		src map[string]*svcCountRow
+	}{{&out.logTotals, currentLogs}, {&out.spanTotals, currentSpans}, {&out.priorLogs, previousLogs}, {&out.priorSpans, previousSpans}} {
+		*pair.dst = make([]svcCountRow, 0, len(pair.src))
+		for _, v := range pair.src {
+			*pair.dst = append(*pair.dst, *v)
+		}
+	}
 	return out
-}
-
-func usageTotalsMap(
-	signal string,
-	current bool,
-	currentLogs, currentSpans, previousLogs, previousSpans map[string]*svcCountRow,
-) map[string]*svcCountRow {
-	switch {
-	case current && signal == "logs":
-		return currentLogs
-	case current && signal == "spans":
-		return currentSpans
-	case !current && signal == "logs":
-		return previousLogs
-	case !current && signal == "spans":
-		return previousSpans
-	default:
-		return nil
-	}
-}
-
-func mapValues(values map[string]*svcCountRow) []svcCountRow {
-	rows := make([]svcCountRow, 0, len(values))
-	for _, value := range values {
-		rows = append(rows, *value)
-	}
-	return rows
 }
 
 func summarizeCardinality(rows []metricCardinalityRow) (uint64, nameCountRow) {

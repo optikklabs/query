@@ -9,15 +9,18 @@ import (
 
 	dbutil "github.com/optikklabs/query/internal/infra/database"
 	"github.com/optikklabs/query/internal/shared/chargs"
+	"github.com/optikklabs/query/internal/shared/errorcode"
 	"github.com/optikklabs/query/internal/shared/infraconsts"
 	"github.com/optikklabs/query/internal/shared/spanstats"
 	"github.com/optikklabs/query/internal/shared/timebucket"
 )
 
 type HostMetricRow struct {
-	Host       string  `ch:"host"`
-	MetricName string  `ch:"metric_name"`
-	Value      float64 `ch:"value"`
+	Host       string   `ch:"host"`
+	MetricName string   `ch:"metric_name"`
+	TotalRows  uint64   `ch:"total_rows"`
+	ValidCount uint64   `ch:"valid_count"`
+	Value      *float64 `ch:"value"`
 }
 
 type HostSpansRow struct {
@@ -34,21 +37,27 @@ func (r *Repository) QueryHostUtilization(ctx context.Context, tenantID, startMs
 		SELECT
 		    host,
 		    metric_name,
-		    ` + infraconsts.UsageValueSQL + ` AS value
+		    ` + infraconsts.UtilizationContractColsSQL + `
 		FROM ` + timebucket.MetricsRollup(startMs, endMs) + `
 		PREWHERE tenant_id     = @tenantID
 		     AND metric_name IN @metricNames
 		     AND timestamp >= @start AND timestamp < @end
 		     AND host != ''
-		WHERE ` + infraconsts.UsageFilterSQL + `
 		GROUP BY host, metric_name
 		ORDER BY host, metric_name
 		LIMIT 500`
 
 	args := chargs.WithMetricNames(chargs.RangeArgs(tenantID, startMs, endMs), utilizationMetricNames)
 	var rows []HostMetricRow
-	err := dbutil.SelectCH(dbutil.OverviewCtx(ctx), r.db, "hosts.QueryHostUtilization", &rows, query, args...)
-	return rows, err
+	if err := dbutil.SelectCH(dbutil.OverviewCtx(ctx), r.db, "hosts.QueryHostUtilization", &rows, query, args...); err != nil {
+		return nil, err
+	}
+	for _, row := range rows {
+		if msg := infraconsts.InvalidUtilizationMsg(row.MetricName, row.TotalRows, row.ValidCount, row.Value); msg != "" {
+			return nil, errorcode.ValidationError{Msg: msg}
+		}
+	}
+	return rows, nil
 }
 
 func (r *Repository) QueryHostSpans(

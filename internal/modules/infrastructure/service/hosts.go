@@ -44,7 +44,7 @@ func foldUtilization(rows []repository.HostMetricRow) (map[string]models.Host, [
 			byMetric[r.Host] = map[string]float64{}
 			order = append(order, r.Host)
 		}
-		byMetric[r.Host][r.MetricName] = r.Value
+		byMetric[r.Host][r.MetricName] = *r.Value
 	}
 
 	byHost := make(map[string]models.Host, len(order))

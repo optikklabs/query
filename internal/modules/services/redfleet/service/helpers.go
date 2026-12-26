@@ -100,7 +100,10 @@ func redMetrics(total, errors uint64, p50, p95, p99, durationSec float64) models
 func extractSaturationAverages(sats []models.ServiceMetricRow) (cpu, mem, disk *float64) {
 	var cpuValues []float64
 	for _, row := range sats {
-		pct := infraconsts.RatioPct(row.Value)
+		if row.Value == nil {
+			continue
+		}
+		pct := infraconsts.RatioPct(*row.Value)
 		switch row.MetricName {
 		case infraconsts.MetricSystemCPUUtilization, infraconsts.MetricSystemCPUUsage, infraconsts.MetricProcessCPUUsage, infraconsts.MetricJVMCPUUtilization:
 			cpuValues = append(cpuValues, pct)

@@ -9,6 +9,7 @@ import (
 
 	"github.com/optikklabs/query/internal/modules/traces/detail/models"
 	"github.com/optikklabs/query/internal/modules/traces/detail/repository"
+	"github.com/optikklabs/query/internal/shared/errorcode"
 	"github.com/optikklabs/query/internal/shared/topology"
 )
 
@@ -20,8 +21,7 @@ const (
 )
 
 // TraceDetail is the consolidated trace-detail response: summary plus the
-// span list and every view derived from it. Summary is nil when the trace
-// has no spans in range (the span list is then empty).
+// span list and every view derived from it.
 type TraceDetail struct {
 	Summary      *models.TraceSummary      `json:"summary"`
 	Spans        []models.SpanListItem     `json:"spans"`
@@ -32,7 +32,8 @@ type TraceDetail struct {
 }
 
 // GetTraceDetail fetches the trace once (uncapped summary aggregate plus a
-// capped span scan) and derives all detail views in memory.
+// capped span scan) and derives all detail views in memory. Returns
+// NotFoundError when no spans exist in the selected range.
 func (s *Service) GetTraceDetail(ctx context.Context, tenantID int64, traceID string, startMs, endMs int64) (*TraceDetail, error) {
 	var (
 		summaryRow *repository.TraceSummaryRow
@@ -43,7 +44,7 @@ func (s *Service) GetTraceDetail(ctx context.Context, tenantID int64, traceID st
 		row, err := s.repo.GetTraceSummary(gctx, tenantID, traceID, startMs, endMs)
 		switch {
 		case errors.Is(err, sql.ErrNoRows):
-			// No spans in range: the trace view falls back to its logs.
+			return errorcode.NotFoundError{Msg: "trace not found"}
 		case err != nil:
 			return err
 		default:
@@ -58,6 +59,9 @@ func (s *Service) GetTraceDetail(ctx context.Context, tenantID int64, traceID st
 	})
 	if err := g.Wait(); err != nil {
 		return nil, err
+	}
+	if summaryRow == nil || len(rows) == 0 {
+		return nil, errorcode.NotFoundError{Msg: "trace not found"}
 	}
 	return buildTraceDetail(summaryRow, rows), nil
 }

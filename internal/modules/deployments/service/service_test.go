@@ -214,6 +214,12 @@ func TestFindContext_BaselineVersion(t *testing.T) {
 	if *ctx.BaselineVersion != "1.0.0" {
 		t.Errorf("BaselineVersion = %q, want %q", *ctx.BaselineVersion, "1.0.0")
 	}
+	if !ctx.Window.BaselineStart.Equal(t0) || !ctx.Window.BaselineEnd.Equal(t1) {
+		t.Errorf("baseline window = [%v, %v), want [%v, %v)", ctx.Window.BaselineStart, ctx.Window.BaselineEnd, t0, t1)
+	}
+	if ctx.Window.CurrentEnd.Location() != time.UTC || ctx.Window.BaselineStart.Location() != time.UTC {
+		t.Errorf("expected UTC timestamps, got currentEnd=%v baselineStart=%v", ctx.Window.CurrentEnd, ctx.Window.BaselineStart)
+	}
 }
 
 func TestFindContext_NoBaseline(t *testing.T) {
@@ -246,7 +252,7 @@ func TestComputeWindow_ClampsBothEnds(t *testing.T) {
 	pickerStart := t0.Add(30 * time.Minute)
 	pickerEnd := t0.Add(90 * time.Minute)
 
-	w, err := computeWindow(firstSeen, &next, pickerStart, pickerEnd)
+	w, err := computeWindow(firstSeen, nil, &next, pickerStart, pickerEnd)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -268,7 +274,7 @@ func TestComputeWindow_ClampsBothEnds(t *testing.T) {
 }
 
 func TestComputeWindow_NilNextFirstSeen(t *testing.T) {
-	w, err := computeWindow(t0, nil, t0, t0.Add(30*time.Minute))
+	w, err := computeWindow(t0, nil, nil, t0, t0.Add(30*time.Minute))
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -279,7 +285,7 @@ func TestComputeWindow_NilNextFirstSeen(t *testing.T) {
 
 func TestComputeWindow_ZeroDuration(t *testing.T) {
 	// pickerEnd == firstSeen → zero duration → error
-	_, err := computeWindow(t0, nil, t0, t0)
+	_, err := computeWindow(t0, nil, nil, t0, t0)
 	if err == nil {
 		t.Fatal("expected error for zero-duration window")
 	}

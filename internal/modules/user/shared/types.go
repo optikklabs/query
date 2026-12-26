@@ -5,10 +5,12 @@ import (
 )
 
 const (
-	RoleAdmin     = "admin"
-	RoleMember    = "member"
-	ClientTypeWeb = "web"
-	ClientTypeCLI = "cli"
+	RoleAdmin            = "admin"
+	RoleMember           = "member"
+	ClientTypeWeb        = "web"
+	ClientTypeCLI        = "cli"
+	RevokedReasonRotated = "rotated"
+	RevokedReasonRevoked = "revoked"
 )
 
 func IsValidRole(role string) bool {
@@ -35,17 +37,18 @@ type UserRecord struct {
 }
 
 type RefreshTokenRecord struct {
-	ID         int64      `db:"id"`
-	UserID     int64      `db:"user_id"`
-	FamilyID   string     `db:"family_id"`
-	TokenHash  string     `db:"token_hash"`
-	ClientType string     `db:"client_type"`
-	DeviceName *string    `db:"device_name"`
-	LastIP     *string    `db:"last_ip"`
-	LastUsedAt *time.Time `db:"last_used_at"`
-	ExpiresAt  time.Time  `db:"expires_at"`
-	RevokedAt  *time.Time `db:"revoked_at"`
-	CreatedAt  time.Time  `db:"created_at"`
+	ID            int64      `db:"id"`
+	UserID        int64      `db:"user_id"`
+	FamilyID      string     `db:"family_id"`
+	TokenHash     string     `db:"token_hash"`
+	ClientType    string     `db:"client_type"`
+	DeviceName    *string    `db:"device_name"`
+	LastIP        *string    `db:"last_ip"`
+	LastUsedAt    *time.Time `db:"last_used_at"`
+	ExpiresAt     time.Time  `db:"expires_at"`
+	RevokedAt     *time.Time `db:"revoked_at"`
+	RevokedReason *string    `db:"revoked_reason"`
+	CreatedAt     time.Time  `db:"created_at"`
 }
 
 type CLISessionSummary struct {

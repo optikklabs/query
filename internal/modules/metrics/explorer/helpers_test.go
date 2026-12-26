@@ -92,10 +92,24 @@ func TestValidateAggregationForMode(t *testing.T) {
 
 func TestCumulativeValueSupportsSumAndRate(t *testing.T) {
 	row := timeseriesPointDTO{Sum: 120}
-	if got := cumulativeValue(row, "sum", 60); got != 120 {
-		t.Fatalf("cumulative sum = %v, want 120", got)
+	got, err := cumulativeValue(row, "sum", 60)
+	if err != nil || got != 120 {
+		t.Fatalf("cumulative sum = (%v, %v), want (120, nil)", got, err)
 	}
-	if got := cumulativeValue(row, "rate", 60); got != 2 {
-		t.Fatalf("cumulative rate = %v, want 2", got)
+	got, err = cumulativeValue(row, "rate", 60)
+	if err != nil || got != 2 {
+		t.Fatalf("cumulative rate = (%v, %v), want (2, nil)", got, err)
+	}
+	if _, err := cumulativeValue(row, "avg", 60); err == nil {
+		t.Fatal("expected error for unsupported cumulative aggregation")
+	}
+}
+
+func TestQuantileForRejectsMissingOrNonFinite(t *testing.T) {
+	if _, err := quantileFor(nil, "p95"); err == nil {
+		t.Fatal("expected error for empty quantiles")
+	}
+	if _, err := quantileFor([]float64{1, 2}, "p99"); err == nil {
+		t.Fatal("expected error for out-of-range quantile")
 	}
 }

@@ -3,11 +3,12 @@ package explorer
 import (
 	"errors"
 	"fmt"
-	"sort"
+	"maps"
+	"math"
+	"slices"
 	"strings"
 
 	"github.com/optikklabs/query/internal/modules/metrics/filter"
-	"github.com/optikklabs/query/internal/shared/spanstats"
 	"github.com/optikklabs/query/internal/shared/timebucket"
 )
 
@@ -25,91 +26,97 @@ func normalizeMetricType(t string) string {
 	}
 }
 
-func applyAggregation(rows []timeseriesPointDTO, aggregation string, startMs, endMs int64, step string, cumulative, histogram bool) []TimeseriesPoint {
+func applyAggregation(rows []timeseriesPointDTO, aggregation string, startMs, endMs int64, step string, cumulative, histogram bool) ([]TimeseriesPoint, error) {
 	bucketSec := float64(filter.BucketDurationSeconds(startMs, endMs, step))
 	out := make([]TimeseriesPoint, len(rows))
 	for i, row := range rows {
+		val, err := computeValue(row, aggregation, bucketSec, cumulative, histogram)
+		if err != nil {
+			return nil, err
+		}
 		out[i] = TimeseriesPoint{
 			TimestampMs: row.BucketAt.UnixMilli(),
-			Value:       computeValue(row, aggregation, bucketSec, cumulative, histogram),
+			Value:       val,
 		}
 	}
-	return out
+	return out, nil
 }
 
-func computeValue(row timeseriesPointDTO, agg string, bucketSec float64, cumulative, histogram bool) float64 {
-	switch {
-	case histogram:
-		return histogramValue(row, agg, bucketSec)
-	case cumulative:
+func computeValue(row timeseriesPointDTO, agg string, bucketSec float64, cumulative, histogram bool) (float64, error) {
+	if histogram {
+		switch agg {
+		case "p50", "p95", "p99":
+			return quantileFor(row.Quantiles, agg)
+		case "sum":
+			return row.HistSum, nil
+		case "count":
+			return float64(row.HistCount), nil
+		case "rate":
+			return float64(row.HistCount) / bucketSec, nil
+		case "min":
+			return row.Min, nil
+		case "max":
+			return row.Max, nil
+		case "avg":
+			if row.HistCount == 0 {
+				return 0, errors.New("cannot compute histogram average with zero count")
+			}
+			return row.HistSum / float64(row.HistCount), nil
+		default:
+			return 0, fmt.Errorf("unsupported histogram aggregation %q", agg)
+		}
+	}
+	if cumulative {
 		return cumulativeValue(row, agg, bucketSec)
-	default:
-		return deltaValue(row, agg, bucketSec)
 	}
-}
-
-func cumulativeValue(row timeseriesPointDTO, agg string, bucketSec float64) float64 {
-	if agg == "rate" {
-		return row.Sum / bucketSec
-	}
-	return row.Sum
-}
-
-func histogramValue(row timeseriesPointDTO, agg string, bucketSec float64) float64 {
 	switch agg {
-	case "p50", "p95", "p99":
-		return quantileFor(row.Quantiles, agg)
 	case "sum":
-		return row.HistSum
-	case "count":
-		return float64(row.HistCount)
-	case "rate":
-		return float64(row.HistCount) / bucketSec
+		return row.Sum, nil
 	case "min":
-		return row.Min
+		return row.Min, nil
 	case "max":
-		return row.Max
+		return row.Max, nil
+	case "count":
+		return float64(row.Count), nil
+	case "rate":
+		return row.Sum / bucketSec, nil
 	case "avg":
-		if row.HistCount > 0 {
-			return row.HistSum / float64(row.HistCount)
+		if row.Count == 0 {
+			return 0, errors.New("cannot compute average with zero count")
 		}
-		return 0
+		return row.Sum / float64(row.Count), nil
 	default:
-		return 0
+		return 0, fmt.Errorf("unsupported aggregation %q", agg)
 	}
 }
 
-func deltaValue(row timeseriesPointDTO, agg string, bucketSec float64) float64 {
+func cumulativeValue(row timeseriesPointDTO, agg string, bucketSec float64) (float64, error) {
 	switch agg {
-	case "sum":
-		return row.Sum
-	case "min":
-		return row.Min
-	case "max":
-		return row.Max
-	case "count":
-		return float64(row.Count)
 	case "rate":
-		return row.Sum / bucketSec
+		return row.Sum / bucketSec, nil
+	case "sum":
+		return row.Sum, nil
 	default:
-		if row.Count > 0 {
-			return row.Sum / float64(row.Count)
-		}
-		return 0
+		return 0, fmt.Errorf("unsupported cumulative aggregation %q", agg)
 	}
 }
 
-func quantileFor(qs []float64, aggregation string) float64 {
-	switch aggregation {
-	case "p50":
-		return spanstats.QuantileAt(qs, 0)
-	case "p95":
-		return spanstats.QuantileAt(qs, 1)
-	case "p99":
-		return spanstats.QuantileAt(qs, 2)
+func quantileFor(qs []float64, aggregation string) (float64, error) {
+	var v float64
+	switch {
+	case aggregation == "p50" && len(qs) >= 1:
+		v = qs[0]
+	case aggregation == "p95" && len(qs) >= 2:
+		v = qs[1]
+	case aggregation == "p99" && len(qs) >= 3:
+		v = qs[2]
 	default:
-		return 0
+		return 0, fmt.Errorf("cannot compute %s quantile from histogram data", aggregation)
 	}
+	if math.IsNaN(v) || math.IsInf(v, 0) {
+		return 0, fmt.Errorf("cannot compute %s quantile from histogram data", aggregation)
+	}
+	return v, nil
 }
 
 func toFilter(tenantID, startMs, endMs int64, step string, query MetricQuery) filter.Filters {
@@ -195,10 +202,7 @@ func buildGroupedColumnarResult(
 	bucketSec := filter.BucketDurationSeconds(startMs, endMs, step)
 	timestamps := timebucket.BuildDenseTimestamps(startMs, endMs, bucketSec)
 	if len(timestamps) == 0 {
-		if len(groupKeys) == 0 {
-			return QueryResult{Timestamps: []int64{}, Series: []Series{}}
-		}
-		return QueryResult{Timestamps: timestamps, Series: []Series{}}
+		return QueryResult{Timestamps: []int64{}, Series: []Series{}}
 	}
 	tsIndex := make(map[int64]int, len(timestamps))
 	for i, ts := range timestamps {
@@ -225,11 +229,7 @@ func buildGroupedColumnarResult(
 		group.points = append(group.points, points[i])
 	}
 
-	keys := make([]string, 0, len(groups))
-	for key := range groups {
-		keys = append(keys, key)
-	}
-	sort.Strings(keys)
+	keys := slices.Sorted(maps.Keys(groups))
 
 	series := make([]Series, 0, len(keys))
 	for _, key := range keys {

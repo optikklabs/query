@@ -1,10 +1,7 @@
 package service
 
 import (
-	"cmp"
 	"context"
-
-	"github.com/optikklabs/query/internal/shared/nullable"
 
 	"golang.org/x/sync/errgroup"
 
@@ -12,7 +9,9 @@ import (
 	"github.com/optikklabs/query/internal/modules/infrastructure/repository"
 	"github.com/optikklabs/query/internal/modules/infrastructure/seriesdefs"
 	"github.com/optikklabs/query/internal/modules/infrastructure/seriesgroup"
+	"github.com/optikklabs/query/internal/shared/errorcode"
 	"github.com/optikklabs/query/internal/shared/infraconsts"
+	"github.com/optikklabs/query/internal/shared/nullable"
 )
 
 func (s *Service) GetHostSeries(ctx context.Context, tenantID int64, host, metricID string, startMs, endMs int64) ([]models.SeriesPoint, error) {
@@ -55,7 +54,9 @@ func (s *Service) GetHostOverview(ctx context.Context, tenantID int64, host stri
 		AvailableMetrics: nullable.OrEmpty(seriesdefs.Host.GroupsFor(meta.MetricNames)),
 	}
 	out.About = aboutFromMeta(meta)
-	foldKPIs(kpis, &out)
+	if err := foldKPIs(kpis, &out); err != nil {
+		return models.HostOverview{}, err
+	}
 	return out, nil
 }
 
@@ -84,27 +85,24 @@ func aboutFromMeta(meta repository.HostMetaRow) *models.HostAbout {
 	return &about
 }
 
-// foldKPIs fills the host's KPI cards. Utilization metrics are ratios: CPU is
-// read from its idle state (or the stateless series) and memory from its used
-// state; load averages and process count are reported as-is.
-func foldKPIs(rows []repository.KPIRow, out *models.HostOverview) {
-	var cpuIdle, cpuPlain, memUsed, memPlain *float64
+// foldKPIs fills the host's KPI cards with no fallbacks: CPU strictly requires
+// state='idle' and memory strictly requires state='used'. Load averages and
+// process count are reported as-is.
+func foldKPIs(rows []repository.KPIRow, out *models.HostOverview) error {
+	var hasCPU, hasMem bool
+	var cpuIdle, memUsed *float64
 	for _, row := range rows {
 		v := row.Value
 		switch row.MetricName {
 		case infraconsts.MetricSystemCPUUtilization:
-			switch row.State {
-			case "idle":
+			hasCPU = true
+			if row.State == "idle" {
 				cpuIdle = new(v)
-			case "":
-				cpuPlain = new(infraconsts.RatioPct(v))
 			}
 		case infraconsts.MetricSystemMemoryUtilization:
-			switch row.State {
-			case "used":
+			hasMem = true
+			if row.State == "used" {
 				memUsed = new(infraconsts.RatioPct(v))
-			case "":
-				memPlain = new(infraconsts.RatioPct(v))
 			}
 		case infraconsts.MetricSystemFilesystemUtil:
 			if pct := infraconsts.RatioPct(v); out.DiskPct == nil || pct > *out.DiskPct {
@@ -120,10 +118,15 @@ func foldKPIs(rows []repository.KPIRow, out *models.HostOverview) {
 			out.ProcessCount = new(v)
 		}
 	}
+	if hasCPU && cpuIdle == nil {
+		return errorcode.ValidationError{Msg: infraconsts.MissingUtilizationStateMsg(infraconsts.MetricSystemCPUUtilization)}
+	}
+	if hasMem && memUsed == nil {
+		return errorcode.ValidationError{Msg: infraconsts.MissingUtilizationStateMsg(infraconsts.MetricSystemMemoryUtilization)}
+	}
 	if cpuIdle != nil {
 		out.CPUPct = new(infraconsts.RatioPct(1 - *cpuIdle))
-	} else {
-		out.CPUPct = cpuPlain
 	}
-	out.MemoryPct = cmp.Or(memUsed, memPlain)
+	out.MemoryPct = memUsed
+	return nil
 }

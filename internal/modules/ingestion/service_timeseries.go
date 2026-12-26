@@ -7,17 +7,14 @@ import (
 	"strings"
 )
 
-func timeseriesByType(axis dateAxis, logs, spans, metrics []dateCountRow) TimeseriesResponse {
-	logsC, logsB := axis.fill(logs)
-	spansC, spansB := axis.fill(spans)
-	metricsC, metricsB := axis.fill(metrics)
+func timeseriesByType(axis dateAxis, aligned alignedSignals) TimeseriesResponse {
 	return TimeseriesResponse{
 		GroupBy: "type",
 		Dates:   axis.dates,
 		Series: []TimeseriesSeries{
-			{ID: "logs", Label: "Logs", Data: logsC, ByteData: logsB},
-			{ID: "spans", Label: "Spans (APM)", Data: spansC, ByteData: spansB},
-			{ID: "metrics", Label: "Custom metrics", Data: metricsC, ByteData: metricsB},
+			{ID: "logs", Label: "Logs", Data: aligned.logsC, ByteData: aligned.logsB},
+			{ID: "spans", Label: "Spans (APM)", Data: aligned.spansC, ByteData: aligned.spansB},
+			{ID: "metrics", Label: "Custom metrics", Data: aligned.metricsC, ByteData: aligned.metricsB},
 		},
 	}
 }

@@ -58,6 +58,9 @@ func (s *Service) Compare(ctx context.Context, req models.DetailRequest) (models
 	if err != nil {
 		return models.CompareResponse{}, err
 	}
+	if comparison.BaselineVersion != nil && row.BaselineRequests == 0 {
+		return models.CompareResponse{}, errorcode.ValidationError{Msg: "baseline version has no traffic in the comparison window"}
+	}
 	return models.CompareResponse{
 		Context: comparison,
 		Metrics: buildComparisonMetrics(row, comparison.BaselineVersion != nil),
@@ -145,15 +148,19 @@ func findContext(rows []models.RawDeploymentRow, req models.DetailRequest) (mode
 		return models.Context{}, errorcode.NotFoundError{Msg: "deployment not found in the selected range"}
 	}
 
-	var nextFirstSeen *time.Time
+	var prevFirstSeen, nextFirstSeen *time.Time
+	if target > 0 {
+		prevFirstSeen = &candidates[target-1].FirstSeen
+	}
 	if target+1 < len(candidates) {
 		nextFirstSeen = &candidates[target+1].FirstSeen
 	}
 	window, err := computeWindow(
 		candidates[target].FirstSeen,
+		prevFirstSeen,
 		nextFirstSeen,
-		time.UnixMilli(req.StartMs),
-		time.UnixMilli(req.EndMs),
+		time.UnixMilli(req.StartMs).UTC(),
+		time.UnixMilli(req.EndMs).UTC(),
 	)
 	if err != nil {
 		return models.Context{}, err
@@ -163,7 +170,7 @@ func findContext(rows []models.RawDeploymentRow, req models.DetailRequest) (mode
 		Service:     req.Service,
 		Environment: req.Environment,
 		Version:     req.Version,
-		FirstSeen:   candidates[target].FirstSeen,
+		FirstSeen:   candidates[target].FirstSeen.UTC(),
 		Window:      window,
 	}
 	if target > 0 {
@@ -185,17 +192,23 @@ func filterAndSortCandidates(rows []models.RawDeploymentRow, service, environmen
 	return candidates
 }
 
-// computeWindow builds an equal-length comparison window clamped to the
-// user's picker range [pickerStart, pickerEnd].
+// computeWindow builds the comparison window clamped to [pickerStart, pickerEnd].
 //
 // Current window:  [max(firstSeen, pickerStart), min(nextFirstSeen, pickerEnd)]
-// Baseline window: mirror of equal duration immediately before current start.
-func computeWindow(firstSeen time.Time, nextFirstSeen *time.Time, pickerStart, pickerEnd time.Time) (models.Window, error) {
-	windowStart := laterOf(firstSeen, pickerStart)
+// Baseline window: when a previous version exists, uses [max(prevFirstSeen, pickerStart), firstSeen)
+//
+//	so baseline metrics match the declared baselineVersion. Otherwise mirrors
+//	an equal duration immediately before current start.
+func computeWindow(firstSeen time.Time, prevFirstSeen, nextFirstSeen *time.Time, pickerStart, pickerEnd time.Time) (models.Window, error) {
+	firstSeen, pickerStart, pickerEnd = firstSeen.UTC(), pickerStart.UTC(), pickerEnd.UTC()
+	windowStart := firstSeen
+	if pickerStart.After(windowStart) {
+		windowStart = pickerStart
+	}
 
 	windowEnd := pickerEnd
-	if nextFirstSeen != nil && nextFirstSeen.Before(windowEnd) {
-		windowEnd = *nextFirstSeen
+	if nextFirstSeen != nil && nextFirstSeen.UTC().Before(windowEnd) {
+		windowEnd = nextFirstSeen.UTC()
 	}
 
 	duration := windowEnd.Sub(windowStart)
@@ -203,11 +216,23 @@ func computeWindow(firstSeen time.Time, nextFirstSeen *time.Time, pickerStart, p
 		return models.Window{}, errorcode.ValidationError{Msg: "deployment has no comparable traffic window"}
 	}
 
+	baselineStart, baselineEnd := windowStart.Add(-duration), windowStart
+	if prevFirstSeen != nil {
+		prev := prevFirstSeen.UTC()
+		if !prev.Before(firstSeen) {
+			return models.Window{}, errorcode.ValidationError{Msg: "baseline deployment has no preceding traffic window"}
+		}
+		baselineStart, baselineEnd = prev, firstSeen
+		if pickerStart.After(baselineStart) {
+			baselineStart = pickerStart
+		}
+	}
+
 	return models.Window{
 		CurrentStart:  windowStart,
 		CurrentEnd:    windowEnd,
-		BaselineStart: windowStart.Add(-duration),
-		BaselineEnd:   windowStart,
+		BaselineStart: baselineStart,
+		BaselineEnd:   baselineEnd,
 	}, nil
 }
 
@@ -277,15 +302,15 @@ func buildDeploymentGroup(group []models.RawDeploymentRow, endMs int64) ([]model
 			Service:      row.Service,
 			Environment:  row.Environment,
 			Version:      row.Version,
-			FirstSeen:    row.FirstSeen,
-			TimelineEnd:  time.UnixMilli(endMs),
+			FirstSeen:    row.FirstSeen.UTC(),
+			TimelineEnd:  time.UnixMilli(endMs).UTC(),
 			TrafficShare: metrics.Percentage(row.Requests, totalRequests),
 			RequestCount: row.Requests,
 			ErrorRate:    metrics.Percentage(row.Errors, row.Requests),
 			P95Ms:        p95From(row.QS),
 		}
 		if i+1 < len(group) {
-			items[i].TimelineEnd = group[i+1].FirstSeen
+			items[i].TimelineEnd = group[i+1].FirstSeen.UTC()
 		}
 		if i > 0 {
 			attachDeltas(&items[i], group[i-1])
@@ -503,12 +528,4 @@ func sortByFirstSeen(rows []models.RawDeploymentRow) {
 	slices.SortStableFunc(rows, func(a, b models.RawDeploymentRow) int {
 		return cmp.Or(a.FirstSeen.Compare(b.FirstSeen), strings.Compare(a.Version, b.Version))
 	})
-}
-
-// laterOf returns whichever of a or b is later.
-func laterOf(a, b time.Time) time.Time {
-	if b.After(a) {
-		return b
-	}
-	return a
 }

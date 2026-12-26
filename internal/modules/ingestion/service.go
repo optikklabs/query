@@ -68,26 +68,28 @@ func daysInMonth(t time.Time) int {
 	return time.Date(t.Year(), t.Month()+1, 0, 0, 0, 0, 0, time.UTC).Day()
 }
 
+type alignedSignals struct {
+	logsC, logsB       []uint64
+	spansC, spansB     []uint64
+	metricsC, metricsB []uint64
+}
+
 func (s *Service) summaryFromUsage(
 	axis dateAxis,
-	logs, spans, metricRows []dateCountRow,
+	aligned alignedSignals,
 	activeTS uint64,
 	topMetric nameCountRow,
 	endMs int64,
 ) SummaryResponse {
-	logsC, logsB := axis.fill(logs)
-	spansC, spansB := axis.fill(spans)
-	metricsC, metricsB := axis.fill(metricRows)
-
-	logsTotal, spansTotal, metricsTotal := sum(logsC), sum(spansC), sum(metricsC)
-	logsBytes, spansBytes, metricsBytes := sum(logsB), sum(spansB), sum(metricsB)
+	logsTotal, spansTotal, metricsTotal := sum(aligned.logsC), sum(aligned.spansC), sum(aligned.metricsC)
+	logsBytes, spansBytes, metricsBytes := sum(aligned.logsB), sum(aligned.spansB), sum(aligned.metricsB)
 	records := logsTotal + spansTotal + metricsTotal
 	bytesTotal := logsBytes + spansBytes + metricsBytes
 
 	peak := PeakDay{}
 	for i, d := range axis.dates {
-		dayRecords := logsC[i] + spansC[i] + metricsC[i]
-		dayBytes := logsB[i] + spansB[i] + metricsB[i]
+		dayRecords := aligned.logsC[i] + aligned.spansC[i] + aligned.metricsC[i]
+		dayBytes := aligned.logsB[i] + aligned.spansB[i] + aligned.metricsB[i]
 		if dayRecords >= peak.Records {
 			peak = PeakDay{Date: d, Records: dayRecords, Bytes: dayBytes}
 		}
@@ -96,8 +98,9 @@ func (s *Service) summaryFromUsage(
 	end := time.UnixMilli(endMs).UTC()
 	daysElapsed := end.Day()
 	totalDays := daysInMonth(end)
-	dailyAvg := records / uint64(daysElapsed)
-	dailyAvgBytes := bytesTotal / uint64(daysElapsed)
+	windowDays := uint64(max(1, len(axis.dates)))
+	dailyAvg := records / windowDays
+	dailyAvgBytes := bytesTotal / windowDays
 	recCommit := s.cfg.MonthlyRecordCommitment
 	byteCommit := s.cfg.MonthlyByteCommitment
 	return SummaryResponse{
@@ -124,26 +127,12 @@ func (s *Service) summaryFromUsage(
 	}
 }
 
-func (s *Service) costFromUsage(
-	logs, spans, metricRows []dateCountRow,
-	endMs int64,
-) CostResponse {
-	var logsBytes, spansBytes, metricSamples uint64
-	for _, row := range logs {
-		logsBytes += row.Bytes
-	}
-	for _, row := range spans {
-		spansBytes += row.Bytes
-	}
-	for _, row := range metricRows {
-		metricSamples += row.Count
-	}
-
+func (s *Service) costFromUsage(aligned alignedSignals, endMs int64) CostResponse {
 	end := time.UnixMilli(endMs).UTC()
 	u := usageQuantities{
-		logsBytes:     logsBytes,
-		spansBytes:    spansBytes,
-		metricSamples: metricSamples,
+		logsBytes:     sum(aligned.logsB),
+		spansBytes:    sum(aligned.spansB),
+		metricSamples: sum(aligned.metricsC),
 		daysElapsed:   end.Day(),
 		daysInMonth:   daysInMonth(end),
 	}

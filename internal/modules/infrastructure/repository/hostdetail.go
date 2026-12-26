@@ -94,14 +94,15 @@ func (r *Repository) QueryKPIs(ctx context.Context, tenantID int64, host string,
 		    metric_name,
 		    ` + seriesdefs.AttrState + `      AS state,
 		    ` + seriesdefs.AttrMountpoint + ` AS mount,
-		    if(sum(val_count) = 0, 0, sum(val_sum) / sum(val_count)) AS value
+		    sum(val_sum) / nullIf(sum(val_count), 0) AS value
 		FROM ` + timebucket.MetricsRollup(startMs, endMs) + `
 		PREWHERE tenant_id     = @tenantID
 		     AND metric_name IN @metricNames
 		     AND timestamp >= @start AND timestamp < @end
 		     AND host = @host
 		WHERE NOT (metric_name = '` + infraconsts.MetricSystemFilesystemUtil + `' AND ` + seriesdefs.AttrMode + ` = 'ro')
-		GROUP BY metric_name, state, mount`
+		GROUP BY metric_name, state, mount
+		HAVING sum(val_count) > 0`
 	args := chargs.WithMetricNames(chargs.RangeArgs(tenantID, startMs, endMs), kpiMetricNames)
 	args = append(args, clickhouse.Named("host", host))
 	var rows []KPIRow

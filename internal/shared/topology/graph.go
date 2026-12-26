@@ -79,17 +79,29 @@ func classifyHealth(errRate float64) string {
 }
 
 func addMissingEdgeNodes(nodes []ServiceNode, edges []ServiceEdge) []ServiceNode {
-	index := make(map[string]struct{}, len(nodes))
-	for _, n := range nodes {
-		index[n.Name] = struct{}{}
+	index := make(map[string]int, len(nodes))
+	for i, n := range nodes {
+		index[n.Name] = i
+	}
+	synthesized := map[string]int{}
+	ensure := func(name string) {
+		if _, ok := index[name]; !ok {
+			index[name], synthesized[name] = len(nodes), len(nodes)
+			nodes = append(nodes, ServiceNode{Name: name, Health: HealthHealthy})
+		}
 	}
 	for _, e := range edges {
-		for _, name := range []string{e.Source, e.Target} {
-			if _, ok := index[name]; ok {
-				continue
+		ensure(e.Source)
+		ensure(e.Target)
+		if idx, ok := synthesized[e.Target]; ok {
+			n, prev := &nodes[idx], nodes[idx].RequestCount
+			n.RequestCount, n.ErrorCount = prev+e.CallCount, n.ErrorCount+e.ErrorCount
+			if n.RequestCount > 0 {
+				n.P50LatencyMs = (n.P50LatencyMs*float64(prev) + e.P50LatencyMs*float64(e.CallCount)) / float64(n.RequestCount)
 			}
-			nodes = append(nodes, ServiceNode{Name: name, Health: HealthHealthy})
-			index[name] = struct{}{}
+			n.P95LatencyMs = max(n.P95LatencyMs, e.P95LatencyMs)
+			n.ErrorRate = metrics.Percentage(n.ErrorCount, n.RequestCount)
+			n.Health = classifyHealth(n.ErrorRate)
 		}
 	}
 	return nodes

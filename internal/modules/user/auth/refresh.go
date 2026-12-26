@@ -131,10 +131,15 @@ func (s *Service) refreshOne(ctx context.Context, refreshToken, clientType strin
 	if time.Now().UTC().After(stored.ExpiresAt) {
 		return LoginResponse{}, "", &notUsableError{reason: "expired"}
 	}
-	// A revoked token is a replay of a rotated credential. Inside the grace
-	// window we honor it without rotating; beyond it we flag family reuse.
+	// An explicitly revoked token (logout, CLI revoke, password change, or
+	// prior reuse-theft revocation) is never honored. Only a rotated token may
+	// use the short grace window for concurrent in-flight refreshes; replays
+	// beyond it flag family reuse.
 	rotate := true
 	if stored.RevokedAt != nil {
+		if stored.RevokedReason == nil || *stored.RevokedReason != shared.RevokedReasonRotated {
+			return LoginResponse{}, "", &notUsableError{reason: "revoked_explicitly"}
+		}
 		if time.Since(*stored.RevokedAt) > refreshReuseGrace {
 			return LoginResponse{}, "", &notUsableError{reason: "revoked", familyID: stored.FamilyID}
 		}

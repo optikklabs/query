@@ -59,21 +59,32 @@ func (r *Repository) QueryEdges(ctx context.Context, tenantID, startMs, endMs in
 	return scopeEdgesToTopics(rows, services), nil
 }
 
+func edgeNodeKey(row EdgeRow) string { return row.Service + "|" + row.Kind + "|" + row.ConsumerGroup }
+
 func scopeEdgesToTopics(rows []EdgeRow, services []string) []EdgeRow {
 	inScope := make(map[string]struct{}, len(services))
 	for _, s := range services {
 		inScope[s] = struct{}{}
 	}
-	topics := make(map[string]struct{})
+	topics := map[string]struct{}{}
 	for _, row := range rows {
 		if _, ok := inScope[row.Service]; ok && !row.IsNode {
 			topics[row.Topic] = struct{}{}
 		}
 	}
+	activeNodes := map[string]struct{}{}
 	out := make([]EdgeRow, 0, len(rows))
 	for _, row := range rows {
-		if _, ok := topics[row.Topic]; ok || row.IsNode {
+		if _, ok := topics[row.Topic]; ok && !row.IsNode {
 			out = append(out, row)
+			activeNodes[edgeNodeKey(row)] = struct{}{}
+		}
+	}
+	for _, row := range rows {
+		if row.IsNode {
+			if _, ok := activeNodes[edgeNodeKey(row)]; ok {
+				out = append(out, row)
+			}
 		}
 	}
 	return out

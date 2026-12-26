@@ -230,9 +230,9 @@ func cumulativeRollupSQL(fromTable, where, selectCols, groupByCols string, group
 		),
 		increases AS (
 			SELECT ` + resultCols + `,
-			       if(row_number() OVER w = 1, 0,
-			          if(cval < lagInFrame(cval) OVER w, cval,
-			             cval - lagInFrame(cval) OVER w)) AS increase
+			       row_number() OVER w = 1 AS is_first,
+			       if(cval < lagInFrame(cval) OVER w, cval,
+			          cval - lagInFrame(cval) OVER w) AS increase
 			FROM per_series
 			WINDOW w AS (
 				PARTITION BY fingerprint
@@ -246,6 +246,7 @@ func cumulativeRollupSQL(fromTable, where, selectCols, groupByCols string, group
 		       toFloat64(0)  AS val_min,
 		       toFloat64(0)  AS val_max
 		FROM increases
+		WHERE NOT is_first
 		GROUP BY ` + resultCols + `
 		HAVING bucket_at >= @displayStart
 		ORDER BY bucket_at ASC
@@ -299,8 +300,9 @@ func cumulativeHistogramSQL(where, selectCols, groupByCols string, grouped bool)
 		           if(length(dcounts) = length(bounds) + 1, arrayCumSum(dcounts), emptyArrayUInt64())
 		       ) AS quantiles
 		FROM increases
+		WHERE NOT is_first
 		GROUP BY ` + resultCols + `
-		HAVING bucket_at >= @displayStart
+		HAVING bucket_at >= @displayStart AND sum(dcount) > 0
 		ORDER BY bucket_at ASC
 		SETTINGS max_execution_time = 30`
 }

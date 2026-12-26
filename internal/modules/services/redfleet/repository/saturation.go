@@ -8,6 +8,7 @@ import (
 	dbutil "github.com/optikklabs/query/internal/infra/database"
 	"github.com/optikklabs/query/internal/modules/services/redfleet/models"
 	"github.com/optikklabs/query/internal/shared/chargs"
+	"github.com/optikklabs/query/internal/shared/errorcode"
 	"github.com/optikklabs/query/internal/shared/infraconsts"
 	"github.com/optikklabs/query/internal/shared/timebucket"
 )
@@ -24,11 +25,10 @@ func saturationCTEs(startMs, endMs int64) string {
 		)`
 }
 
-// saturationScope keeps the service's own series and its hosts' series, of
-// the utilization series only the ones infraconsts.UsageValueSQL reads.
+// saturationScope keeps the service's own series and its hosts' series; state
+// contract enforcement happens in UtilizationContractColsSQL without silent drops.
 const saturationScope = `
-		WHERE (service = @serviceName OR (host != '' AND host IN service_hosts))
-		  AND ` + infraconsts.UsageFilterSQL
+		WHERE (service = @serviceName OR (host != '' AND host IN service_hosts))`
 
 func saturationArgs(tenantID, startMs, endMs int64, serviceName string, metricNames []string) []any {
 	return append(chargs.RangeArgs(tenantID, startMs, endMs),
@@ -44,7 +44,7 @@ func (r *Repository) GetServiceSaturationAggs(
 		SELECT
 		    @serviceName AS service,
 		    metric_name,
-		    ` + infraconsts.UsageValueSQL + ` AS value
+		    ` + infraconsts.UtilizationContractColsSQL + `
 		FROM ` + timebucket.MetricsRollup(startMs, endMs) + `
 		PREWHERE tenant_id     = @tenantID
 		     AND metric_name IN @metricNames
@@ -52,9 +52,16 @@ func (r *Repository) GetServiceSaturationAggs(
 		GROUP BY metric_name`
 
 	var rows []models.ServiceMetricRow
-	err := dbutil.SelectCH(dbutil.OverviewCtx(ctx), r.db, "redfleet.GetServiceSaturationAggs",
-		&rows, query, saturationArgs(tenantID, startMs, endMs, serviceName, metricNames)...)
-	return rows, err
+	if err := dbutil.SelectCH(dbutil.OverviewCtx(ctx), r.db, "redfleet.GetServiceSaturationAggs",
+		&rows, query, saturationArgs(tenantID, startMs, endMs, serviceName, metricNames)...); err != nil {
+		return nil, err
+	}
+	for _, row := range rows {
+		if msg := infraconsts.InvalidUtilizationMsg(row.MetricName, row.TotalRows, row.ValidCount, row.Value); msg != "" {
+			return nil, errorcode.ValidationError{Msg: msg}
+		}
+	}
+	return rows, nil
 }
 
 func (r *Repository) GetServiceSaturationTimeSeries(
@@ -64,7 +71,7 @@ func (r *Repository) GetServiceSaturationTimeSeries(
 		SELECT
 		    ` + timebucket.DisplayGrainSQL(endMs-startMs) + ` AS bucket_at,
 		    metric_name,
-		    ` + infraconsts.UsageValueSQL + ` AS value
+		    ` + infraconsts.UtilizationContractColsSQL + `
 		FROM ` + timebucket.MetricsRollup(startMs, endMs) + `
 		PREWHERE tenant_id     = @tenantID
 		     AND metric_name IN @metricNames
@@ -73,7 +80,14 @@ func (r *Repository) GetServiceSaturationTimeSeries(
 		ORDER BY bucket_at ASC`
 
 	var rows []models.SaturationPointRow
-	err := dbutil.SelectCH(dbutil.OverviewCtx(ctx), r.db, "redfleet.GetServiceSaturationTimeSeries",
-		&rows, query, saturationArgs(tenantID, startMs, endMs, serviceName, metricNames)...)
-	return rows, err
+	if err := dbutil.SelectCH(dbutil.OverviewCtx(ctx), r.db, "redfleet.GetServiceSaturationTimeSeries",
+		&rows, query, saturationArgs(tenantID, startMs, endMs, serviceName, metricNames)...); err != nil {
+		return nil, err
+	}
+	for _, row := range rows {
+		if msg := infraconsts.InvalidUtilizationMsg(row.MetricName, row.TotalRows, row.ValidCount, row.Value); msg != "" {
+			return nil, errorcode.ValidationError{Msg: msg}
+		}
+	}
+	return rows, nil
 }

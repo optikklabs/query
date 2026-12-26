@@ -201,15 +201,19 @@ type OperationBaselineRow struct {
 }
 
 type ServiceMetricRow struct {
-	Service    string  `ch:"service"`
-	MetricName string  `ch:"metric_name"`
-	Value      float64 `ch:"value"`
+	Service    string   `ch:"service"`
+	MetricName string   `ch:"metric_name"`
+	TotalRows  uint64   `ch:"total_rows"`
+	ValidCount uint64   `ch:"valid_count"`
+	Value      *float64 `ch:"value"`
 }
 
 type SaturationPointRow struct {
 	BucketAt   time.Time `ch:"bucket_at"`
 	MetricName string    `ch:"metric_name"`
-	Value      float64   `ch:"value"`
+	TotalRows  uint64    `ch:"total_rows"`
+	ValidCount uint64    `ch:"valid_count"`
+	Value      *float64  `ch:"value"`
 }
 
 type RequestRateRawRow struct {

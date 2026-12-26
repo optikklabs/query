@@ -70,6 +70,13 @@ var staticResourceKeys = []string{
 }
 
 func (s *Service) ListTags(ctx context.Context, tenantID, startMs, endMs int64, metricName, tagKey string) ([]TagEntry, error) {
+	kinds, err := s.repo.ResolveMetricKinds(ctx, tenantID, startMs, endMs, []string{metricName})
+	if err != nil {
+		return nil, fmt.Errorf("resolve metric metadata: %w", err)
+	}
+	if _, found := kinds[metricName]; !found {
+		return nil, errorcode.NotFoundError{Msg: fmt.Sprintf("metric %q not found in the selected range", metricName)}
+	}
 	if tagKey != "" {
 		values, err := s.ListTagValues(ctx, tenantID, startMs, endMs, metricName, tagKey)
 		if err != nil {
@@ -110,10 +117,7 @@ type preparedQuery struct {
 	request    MetricQuery
 	filter     filter.Filters
 	metricType string
-	// absent: the metric reported nothing in the window, so its kind is
-	// unknown and its result is empty without querying.
-	absent bool
-	result QueryResult
+	result     QueryResult
 }
 
 func (s *Service) Query(ctx context.Context, tenantID int64, req QueryRequest) (*QueryResponse, error) {
@@ -157,9 +161,7 @@ func (s *Service) resolveMetricKinds(ctx context.Context, tenantID int64, req Qu
 		query := &prepared[i]
 		kind, found := kinds[query.filter.MetricName]
 		if !found {
-			query.absent = true
-			query.result = QueryResult{Timestamps: []int64{}, Series: []Series{}}
-			continue
+			return errorcode.NotFoundError{Msg: fmt.Sprintf("query %q: metric %q not found in the selected range", query.request.ID, query.filter.MetricName)}
 		}
 		cumulative, histogram, err := resolveMetricKind(kind)
 		if err != nil {
@@ -179,9 +181,6 @@ func (s *Service) executeQueries(ctx context.Context, prepared []preparedQuery) 
 	group, groupCtx := errgroup.WithContext(ctx)
 	group.SetLimit(4)
 	for i := range prepared {
-		if prepared[i].absent {
-			continue
-		}
 		group.Go(func() error {
 			query := &prepared[i]
 			queryFilter := query.filter
@@ -189,9 +188,15 @@ func (s *Service) executeQueries(ctx context.Context, prepared []preparedQuery) 
 			if err != nil {
 				return fmt.Errorf("query %q: %w", query.request.ID, err)
 			}
+			if queryFilter.Cumulative && len(rows) == 0 {
+				return errorcode.ValidationError{Msg: fmt.Sprintf("query %q: insufficient samples to compute %s for cumulative metric %q", query.request.ID, queryFilter.Aggregation, queryFilter.MetricName)}
+			}
 
 			fillZero := shouldZeroFill(query.metricType, queryFilter.Aggregation, queryFilter.Cumulative && !queryFilter.Histogram)
-			points := applyAggregation(rows, queryFilter.Aggregation, queryFilter.StartMs, queryFilter.EndMs, queryFilter.Step, queryFilter.Cumulative, queryFilter.Histogram)
+			points, err := applyAggregation(rows, queryFilter.Aggregation, queryFilter.StartMs, queryFilter.EndMs, queryFilter.Step, queryFilter.Cumulative, queryFilter.Histogram)
+			if err != nil {
+				return errorcode.ValidationError{Msg: fmt.Sprintf("query %q: %v", query.request.ID, err)}
+			}
 			query.result = buildGroupedColumnarResult(
 				rows, points, queryFilter.GroupBy,
 				queryFilter.StartMs, queryFilter.EndMs, queryFilter.Step, fillZero,

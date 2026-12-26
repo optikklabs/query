@@ -72,11 +72,11 @@ func (r *Repository) GetActiveConnectionsBySystem(ctx context.Context, tenantID,
 }
 
 // The per-fingerprint level stays: argMaxMerge is the latest value per series,
-// then summed per system.
+// then summed per system. Non-finite totals are excluded rather than coerced to 0.
 func activeConnectionsQuery(rollupTable string) string {
 	return `
 		SELECT db_system,
-		       toInt64(round(ifNotFinite(sum(latest_value), 0))) AS active_count
+		       toInt64(round(sum(latest_value))) AS active_count
 		FROM (
 		    SELECT ` + seriesDBSystem + ` AS db_system,
 		           fingerprint,
@@ -88,5 +88,6 @@ func activeConnectionsQuery(rollupTable string) string {
 		    WHERE ` + seriesDBSpan + `
 		    GROUP BY db_system, fingerprint
 		)
-		GROUP BY db_system`
+		GROUP BY db_system
+		HAVING isFinite(sum(latest_value))`
 }

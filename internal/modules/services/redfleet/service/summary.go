@@ -76,8 +76,11 @@ func (s *Service) GetServiceSaturationTimeSeries(ctx context.Context, f filter.F
 	grain := timebucket.DisplayGrain(f.EndMs - f.StartMs)
 	byBucket := make(map[int64][]float64)
 	for _, row := range rows {
+		if row.Value == nil {
+			continue
+		}
 		key := row.BucketAt.UTC().Truncate(grain).Unix()
-		byBucket[key] = append(byBucket[key], infraconsts.RatioPct(row.Value))
+		byBucket[key] = append(byBucket[key], infraconsts.RatioPct(*row.Value))
 	}
 	buckets := timebucket.DenseBuckets(f.StartMs, f.EndMs, grain)
 	out := make([]models.SaturationTimeSeriesPoint, len(buckets))

@@ -70,20 +70,24 @@ func TestBuildSelectionUsesSharedTagClauses(t *testing.T) {
 
 	_, where, _, _, args := BuildSelection(f)
 	for _, want := range []string{
-		"service IN @mr0",
-		"service NOT IN @xmr0",
-		"mapContains(attributes, 'state')",
-		"attributes['state'] = @mf0",
+		"service = @mf0",
+		"service IN @mf1",
+		"service != @mf2",
+		"attributes['state'] = @mf3",
 	} {
 		if !strings.Contains(where, want) {
 			t.Errorf("where clause missing %q: %s", want, where)
 		}
 	}
+	if strings.Contains(where, "mapContains") {
+		t.Errorf("redundant mapContains emitted for non-empty eq: %s", where)
+	}
 
 	wantArgs := []driver.NamedValue{
-		{Name: "mf0", Value: "busy"},
-		{Name: "mr0", Value: []string{"api", "worker"}},
-		{Name: "xmr0", Value: []string{"admin"}},
+		{Name: "mf0", Value: "api"},
+		{Name: "mf1", Value: []string{"worker"}},
+		{Name: "mf2", Value: "admin"},
+		{Name: "mf3", Value: "busy"},
 	}
 	if len(args) != len(wantArgs) {
 		t.Fatalf("got %d args, want %d", len(args), len(wantArgs))
