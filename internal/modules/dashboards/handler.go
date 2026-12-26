@@ -3,7 +3,7 @@ package dashboards
 import (
 	"net/http"
 
-	"github.com/optikklabs/query/internal/shared/errorcode"
+	"github.com/optikklabs/query/internal/shared/contracts"
 	httputil "github.com/optikklabs/query/internal/shared/httputil"
 )
 
@@ -27,7 +27,7 @@ func (h *Handler) ListPages(w http.ResponseWriter, r *http.Request) {
 	}
 	res, err := h.Service.ListPages(r.Context(), httputil.Tenant(r).TenantID, q)
 	if err != nil {
-		httputil.RespondServiceError(w, r, err, "failed to list dashboard pages")
+		httputil.RespondServiceError(w, r, err, "Failed to list dashboard pages")
 		return
 	}
 	httputil.RespondOK(w, res)
@@ -44,13 +44,7 @@ func parseListPagesQuery(w http.ResponseWriter, r *http.Request) (q ListPagesQue
 	if q.Limit, ok = httputil.QueryLimit(w, r, defaultPageLimit, maxPageLimit); !ok {
 		return q, false
 	}
-	if q.Offset, ok = httputil.QueryInt(w, r, "offset", 0); !ok {
-		return q, false
-	}
-	if q.Offset < 0 {
-		httputil.RespondErrorWithCause(w, r, http.StatusBadRequest, errorcode.Validation, "offset must not be negative", nil)
-		return q, false
-	}
+	q.Cursor = r.URL.Query().Get("cursor")
 	return q, true
 }
 
@@ -62,7 +56,7 @@ func (h *Handler) GetPage(w http.ResponseWriter, r *http.Request) {
 	}
 	res, err := h.Service.GetPageDetail(r.Context(), tenant.TenantID, id)
 	if err != nil {
-		httputil.RespondServiceError(w, r, err, "dashboard request failed")
+		httputil.RespondServiceError(w, r, err, "Failed to load dashboard page")
 		return
 	}
 	httputil.RespondOK(w, res)
@@ -76,7 +70,7 @@ func (h *Handler) CreatePage(w http.ResponseWriter, r *http.Request) {
 	}
 	res, err := h.Service.CreatePage(r.Context(), tenant.TenantID, tenant.UserID, req)
 	if err != nil {
-		httputil.RespondServiceError(w, r, err, "dashboard request failed")
+		httputil.RespondServiceError(w, r, err, "Failed to create dashboard page")
 		return
 	}
 	httputil.RespondOK(w, res)
@@ -94,7 +88,7 @@ func (h *Handler) UpdatePage(w http.ResponseWriter, r *http.Request) {
 	}
 	res, err := h.Service.UpdatePage(r.Context(), tenant.TenantID, tenant.UserID, id, req)
 	if err != nil {
-		httputil.RespondServiceError(w, r, err, "dashboard request failed")
+		httputil.RespondServiceError(w, r, err, "Failed to update dashboard page")
 		return
 	}
 	httputil.RespondOK(w, res)
@@ -107,10 +101,10 @@ func (h *Handler) DeletePage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := h.Service.DeletePage(r.Context(), tenant.TenantID, id); err != nil {
-		httputil.RespondServiceError(w, r, err, "dashboard request failed")
+		httputil.RespondServiceError(w, r, err, "Failed to delete dashboard page")
 		return
 	}
-	httputil.RespondOK(w, map[string]any{"deleted": id})
+	httputil.RespondOK(w, contracts.DeletedResponse[int64]{Deleted: id})
 }
 
 func (h *Handler) CreateWidget(w http.ResponseWriter, r *http.Request) {
@@ -125,7 +119,7 @@ func (h *Handler) CreateWidget(w http.ResponseWriter, r *http.Request) {
 	}
 	res, err := h.Service.CreateWidget(r.Context(), tenant.TenantID, pageID, req)
 	if err != nil {
-		httputil.RespondServiceError(w, r, err, "dashboard request failed")
+		httputil.RespondServiceError(w, r, err, "Failed to create dashboard widget")
 		return
 	}
 	httputil.RespondOK(w, res)
@@ -147,7 +141,7 @@ func (h *Handler) UpdateWidget(w http.ResponseWriter, r *http.Request) {
 	}
 	res, err := h.Service.UpdateWidget(r.Context(), tenant.TenantID, pageID, widgetID, req)
 	if err != nil {
-		httputil.RespondServiceError(w, r, err, "dashboard request failed")
+		httputil.RespondServiceError(w, r, err, "Failed to update dashboard widget")
 		return
 	}
 	httputil.RespondOK(w, res)
@@ -164,8 +158,8 @@ func (h *Handler) DeleteWidget(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := h.Service.DeleteWidget(r.Context(), tenant.TenantID, pageID, widgetID); err != nil {
-		httputil.RespondServiceError(w, r, err, "dashboard request failed")
+		httputil.RespondServiceError(w, r, err, "Failed to delete dashboard widget")
 		return
 	}
-	httputil.RespondOK(w, map[string]any{"deleted": widgetID})
+	httputil.RespondOK(w, contracts.DeletedResponse[int64]{Deleted: widgetID})
 }

@@ -39,11 +39,11 @@ type AuthUserSummary struct {
 }
 
 type AuthTenantSummary struct {
-	ID            int64      `json:"id"`
-	Name          string     `json:"name"`
-	Role          string     `json:"role"`
-	AccountStatus string     `json:"accountStatus"`
-	TrialEndsAt   *time.Time `json:"trialEndsAt,omitempty"`
+	ID            int64  `json:"id"`
+	Name          string `json:"name"`
+	Role          string `json:"role"`
+	AccountStatus string `json:"accountStatus"`
+	TrialEndsAtMs *int64 `json:"trialEndsAtMs"`
 }
 
 type AuthContextResponse struct {

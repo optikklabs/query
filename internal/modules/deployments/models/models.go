@@ -28,25 +28,25 @@ type RawDeploymentRow struct {
 }
 
 type Deployment struct {
-	Service         string    `json:"service"`
-	Environment     string    `json:"environment"`
-	Version         string    `json:"version"`
-	PreviousVersion *string   `json:"previousVersion"`
-	FirstSeen       time.Time `json:"firstSeen"`
-	TimelineEnd     time.Time `json:"timelineEnd"`
-	TrafficShare    float64   `json:"trafficShare"`
-	RequestCount    uint64    `json:"requestCount"`
-	ErrorRate       float64   `json:"errorRate"`
-	ErrorRateDelta  *float64  `json:"errorRateDelta"`
-	P95Ms           float64   `json:"p95Ms"`
-	P95DeltaMs      *float64  `json:"p95DeltaMs"`
+	Service         string   `json:"service"`
+	Environment     string   `json:"environment"`
+	Version         string   `json:"version"`
+	PreviousVersion *string  `json:"previousVersion"`
+	FirstSeenMs     int64    `json:"firstSeenMs"`
+	TimelineEndMs   int64    `json:"timelineEndMs"`
+	TrafficShare    *float64 `json:"trafficShare"`
+	RequestCount    uint64   `json:"requestCount"`
+	ErrorRate       *float64 `json:"errorRate"`
+	ErrorRateDelta  *float64 `json:"errorRateDelta"`
+	P95Ms           *float64 `json:"p95Ms"`
+	P95DeltaMs      *float64 `json:"p95DeltaMs"`
 }
 
 type ListSummary struct {
-	DeploymentCount  int        `json:"deploymentCount"`
-	ServiceCount     int        `json:"serviceCount"`
-	EnvironmentCount int        `json:"environmentCount"`
-	LatestFirstSeen  *time.Time `json:"latestFirstSeen"`
+	DeploymentCount   int    `json:"deploymentCount"`
+	ServiceCount      int    `json:"serviceCount"`
+	EnvironmentCount  int    `json:"environmentCount"`
+	LatestFirstSeenMs *int64 `json:"latestFirstSeenMs"`
 }
 
 type ListResponse struct {
@@ -56,19 +56,19 @@ type ListResponse struct {
 }
 
 type Window struct {
-	CurrentStart  time.Time `json:"currentStart"`
-	CurrentEnd    time.Time `json:"currentEnd"`
-	BaselineStart time.Time `json:"baselineStart"`
-	BaselineEnd   time.Time `json:"baselineEnd"`
+	CurrentStartMs  int64 `json:"currentStartMs"`
+	CurrentEndMs    int64 `json:"currentEndMs"`
+	BaselineStartMs int64 `json:"baselineStartMs"`
+	BaselineEndMs   int64 `json:"baselineEndMs"`
 }
 
 type Context struct {
-	Service         string    `json:"service"`
-	Environment     string    `json:"environment"`
-	Version         string    `json:"version"`
-	BaselineVersion *string   `json:"baselineVersion"`
-	FirstSeen       time.Time `json:"firstSeen"`
-	Window          Window    `json:"window"`
+	Service         string  `json:"service"`
+	Environment     string  `json:"environment"`
+	Version         string  `json:"version"`
+	BaselineVersion *string `json:"baselineVersion"`
+	FirstSeenMs     int64   `json:"firstSeenMs"`
+	Window          Window  `json:"window"`
 }
 
 type RawComparisonRow struct {
@@ -81,7 +81,7 @@ type RawComparisonRow struct {
 }
 
 type MetricComparison struct {
-	Current      float64  `json:"current"`
+	Current      *float64 `json:"current"`
 	Baseline     *float64 `json:"baseline"`
 	Delta        *float64 `json:"delta"`
 	DeltaPercent *float64 `json:"deltaPercent"`
@@ -130,7 +130,7 @@ type RawErrorChangeRow struct {
 
 type ErrorChange struct {
 	GroupID       string `json:"groupId"`
-	OperationName string `json:"operationName"`
+	OperationName string `json:"operation"`
 	ExceptionType string `json:"exceptionType"`
 	CurrentCount  uint64 `json:"currentCount"`
 	BaselineCount uint64 `json:"baselineCount"`
@@ -153,10 +153,10 @@ type RawDimensionDiffRow struct {
 }
 
 type REDValues struct {
-	Requests  uint64  `json:"requests"`
-	Errors    uint64  `json:"errors"`
-	ErrorRate float64 `json:"errorRate"`
-	P95Ms     float64 `json:"p95Ms"`
+	Requests  uint64   `json:"requests"`
+	Errors    uint64   `json:"errors"`
+	ErrorRate *float64 `json:"errorRate"`
+	P95Ms     *float64 `json:"p95Ms"`
 }
 
 type DimensionDiff struct {

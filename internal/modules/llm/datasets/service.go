@@ -109,7 +109,7 @@ func toSummary(row datasetRow) DatasetSummary {
 		Description: row.Description.String,
 		ItemCount:   row.ItemCount,
 		RunCount:    row.RunCount,
-		UpdatedAt:   cmp.Or(row.UpdatedAt.Time, row.CreatedAt),
+		UpdatedAtMs: cmp.Or(row.UpdatedAt.Time, row.CreatedAt).UnixMilli(),
 	}
 }
 
@@ -119,24 +119,24 @@ func toItem(row itemRow) DatasetItem {
 		Input:          rawJSON(row.InputJSON),
 		ExpectedOutput: rawJSON(row.ExpectedOutputJSON),
 		Metadata:       rawJSON(row.MetadataJSON),
-		CreatedAt:      row.CreatedAt,
+		CreatedAtMs:    row.CreatedAt.UnixMilli(),
 	}
 }
 
 func toRunSummary(row runRow) RunSummary {
 	return RunSummary{
-		ID:           row.ID,
-		Name:         row.Name,
-		Provider:     row.Provider,
-		Model:        row.Model,
-		Status:       row.Status,
-		ItemCount:    row.ItemCount,
-		AvgScores:    rawJSON(row.AvgScoresJSON),
-		TotalCostUsd: row.TotalCostUsd,
-		AvgLatencyMs: row.AvgLatencyMs,
-		Error:        row.Error.String,
-		CreatedAt:    row.CreatedAt,
-		CompletedAt:  nullable.Ptr(row.CompletedAt.Time, row.CompletedAt.Valid),
+		ID:            row.ID,
+		Name:          row.Name,
+		Provider:      row.Provider,
+		Model:         row.Model,
+		Status:        row.Status,
+		ItemCount:     row.ItemCount,
+		AvgScores:     rawJSON(row.AvgScoresJSON),
+		TotalCostUsd:  row.TotalCostUsd,
+		AvgLatencyMs:  row.AvgLatencyMs,
+		Error:         row.Error.String,
+		CreatedAtMs:   row.CreatedAt.UnixMilli(),
+		CompletedAtMs: nullable.UnixMsPtr(row.CompletedAt.Time, row.CompletedAt.Valid),
 	}
 }
 

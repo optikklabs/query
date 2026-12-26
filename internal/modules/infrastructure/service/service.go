@@ -52,7 +52,7 @@ func (s *Service) GetFleetPods(ctx context.Context, tenantID int64, startMs, end
 			ErrorRate:    errorRate,
 			AvgLatencyMs: avgLatency,
 			P95LatencyMs: r.P95LatencyMs,
-			LastSeen:     r.LastSeen,
+			LastSeenMs:   r.LastSeen.UnixMilli(),
 		}
 	}
 	return out, nil

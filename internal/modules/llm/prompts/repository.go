@@ -168,3 +168,28 @@ func (r *Repository) ListPrompts(ctx context.Context, tenantID int64) ([]promptC
 		 ORDER BY COALESCE(p.updated_at, p.created_at) DESC, p.id DESC`, tenantID)
 	return rows, err
 }
+
+func (r *Repository) DeletePrompt(ctx context.Context, tenantID int64, name string) error {
+	tx, err := r.db.BeginTxx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	var promptID int64
+	if err := tx.GetContext(ctx, &promptID,
+		`SELECT id FROM optikk.llm_prompts WHERE tenant_id = ? AND name = ? FOR UPDATE`,
+		tenantID, name); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE optikk.llm_prompts SET production_version_id = NULL WHERE id = ?`, promptID); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM optikk.llm_prompt_versions WHERE prompt_id = ?`, promptID); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM optikk.llm_prompts WHERE id = ?`, promptID); err != nil {
+		return err
+	}
+	return tx.Commit()
+}

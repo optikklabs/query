@@ -170,7 +170,7 @@ func walkErrorChain(spans map[string]*repository.TraceSpanRow, leafID string) []
 			ServiceName:   s.ServiceName,
 			Status:        s.StatusCode,
 			StatusMessage: s.StatusMessage,
-			StartTime:     s.Timestamp,
+			StartTimeMs:   s.Timestamp.UnixMilli(),
 			DurationMs:    s.DurationMs(),
 		})
 		cur = s.ParentSpanID

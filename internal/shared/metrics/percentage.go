@@ -1,18 +1,20 @@
 package metrics
 
-// Percentage returns part as a percentage of whole, or 0 when whole is not
+// Percentage returns part as a percentage of whole, or nil when whole is not
 // positive.
-func Percentage[T ~int64 | ~uint64](part, whole T) float64 {
+func Percentage[T ~int64 | ~uint64](part, whole T) *float64 {
 	if whole <= 0 {
-		return 0
+		return nil
 	}
-	return float64(part) * 100 / float64(whole)
+	v := float64(part) * 100 / float64(whole)
+	return &v
 }
 
-// AvgLatency returns sumMs/count, or 0 when count is 0.
-func AvgLatency(sumMs float64, count uint64) float64 {
+// AvgLatency returns sumMs/count, or nil when count is 0.
+func AvgLatency(sumMs float64, count uint64) *float64 {
 	if count == 0 {
-		return 0
+		return nil
 	}
-	return sumMs / float64(count)
+	v := sumMs / float64(count)
+	return &v
 }

@@ -8,34 +8,34 @@ import (
 )
 
 type ErrorGroup struct {
-	GroupID         string    `json:"groupId"`
-	ServiceName     string    `json:"serviceName"`
-	OperationName   string    `json:"operationName"`
-	StatusMessage   string    `json:"statusMessage"`
-	HTTPStatusCode  *uint16   `json:"httpStatusCode"`
-	ErrorCount      int64     `json:"errorCount"`
-	LastOccurrence  time.Time `json:"lastOccurrence"`
-	FirstOccurrence time.Time `json:"firstOccurrence"`
-	SampleTraceID   string    `json:"sampleTraceId"`
+	GroupID           string  `json:"groupId"`
+	ServiceName       string  `json:"service"`
+	OperationName     string  `json:"operation"`
+	StatusMessage     string  `json:"statusMessage"`
+	HTTPStatusCode    *uint16 `json:"httpStatusCode"`
+	ErrorCount        int64   `json:"errorCount"`
+	LastOccurrenceMs  int64   `json:"lastOccurrenceMs"`
+	FirstOccurrenceMs int64   `json:"firstOccurrenceMs"`
+	SampleTraceID     string  `json:"sampleTraceId"`
 }
 
 type ErrorGroupDetail struct {
-	GroupID         string    `json:"groupId"`
-	ServiceName     string    `json:"serviceName"`
-	OperationName   string    `json:"operationName"`
-	HTTPStatusCode  *uint16   `json:"httpStatusCode"`
-	ErrorCount      int64     `json:"errorCount"`
-	LastOccurrence  time.Time `json:"lastOccurrence"`
-	FirstOccurrence time.Time `json:"firstOccurrence"`
-	ExceptionType   string    `json:"exceptionType,omitempty"`
+	GroupID           string  `json:"groupId"`
+	ServiceName       string  `json:"service"`
+	OperationName     string  `json:"operation"`
+	HTTPStatusCode    *uint16 `json:"httpStatusCode"`
+	ErrorCount        int64   `json:"errorCount"`
+	LastOccurrenceMs  int64   `json:"lastOccurrenceMs"`
+	FirstOccurrenceMs int64   `json:"firstOccurrenceMs"`
+	ExceptionType     string  `json:"exceptionType,omitempty"`
 }
 
 type ErrorGroupTrace struct {
-	TraceID    string    `json:"traceId"`
-	SpanID     string    `json:"spanId"`
-	Timestamp  time.Time `json:"timestamp"`
-	DurationMs float64   `json:"durationMs"`
-	StatusCode string    `json:"statusCode"`
+	TraceID     string  `json:"traceId"`
+	SpanID      string  `json:"spanId"`
+	TimestampMs int64   `json:"timestampMs"`
+	DurationMs  float64 `json:"durationMs"`
+	StatusCode  string  `json:"statusCode"`
 }
 
 type PaginatedErrorTraces struct {
@@ -44,25 +44,25 @@ type PaginatedErrorTraces struct {
 }
 
 type ErrorLatestOccurrence struct {
-	TraceID        string    `json:"traceId"`
-	SpanID         string    `json:"spanId"`
-	Timestamp      time.Time `json:"timestamp"`
-	DurationMs     float64   `json:"durationMs"`
-	Message        string    `json:"message"`
-	Stacktrace     string    `json:"stacktrace,omitempty"`
-	HTTPMethod     string    `json:"httpMethod"`
-	HTTPRoute      string    `json:"httpRoute"`
-	HTTPStatusCode *uint16   `json:"httpStatusCode"`
-	ServiceVersion string    `json:"serviceVersion"`
-	Environment    string    `json:"environment"`
-	Pod            string    `json:"pod"`
-	Host           string    `json:"host"`
+	TraceID        string  `json:"traceId"`
+	SpanID         string  `json:"spanId"`
+	TimestampMs    int64   `json:"timestampMs"`
+	DurationMs     float64 `json:"durationMs"`
+	Message        string  `json:"message"`
+	Stacktrace     string  `json:"stacktrace,omitempty"`
+	HTTPMethod     string  `json:"httpMethod"`
+	HTTPRoute      string  `json:"httpRoute"`
+	HTTPStatusCode *uint16 `json:"httpStatusCode"`
+	ServiceVersion string  `json:"serviceVersion"`
+	Environment    string  `json:"environment"`
+	Pod            string  `json:"pod"`
+	Host           string  `json:"host"`
 }
 
 type ErrorFacet struct {
-	Name  string  `json:"name"`
-	Count int64   `json:"count"`
-	Pct   float64 `json:"pct"`
+	Name  string   `json:"name"`
+	Count int64    `json:"count"`
+	Pct   *float64 `json:"pct"`
 }
 
 type ErrorFacetGroup struct {
@@ -71,17 +71,17 @@ type ErrorFacetGroup struct {
 }
 
 type TimeSeriesPoint struct {
-	ServiceName  string  `json:"serviceName"`
-	TimestampMs  int64   `json:"timestampMs"`
-	RequestCount int64   `json:"requestCount"`
-	ErrorCount   int64   `json:"errorCount"`
-	ErrorRate    float64 `json:"errorRate"`
-	AvgLatency   float64 `json:"avgLatency"`
+	ServiceName  string   `json:"service"`
+	TimestampMs  int64    `json:"timestampMs"`
+	RequestCount int64    `json:"requestCount"`
+	ErrorCount   int64    `json:"errorCount"`
+	ErrorRate    *float64 `json:"errorRate"`
+	AvgLatency   *float64 `json:"avgLatency"`
 }
 
 type ErrorHotspotCell struct {
-	ServiceName   string `json:"serviceName"   ch:"service"`
-	OperationName string `json:"operationName" ch:"operation_name"`
+	ServiceName   string `json:"service"       ch:"service"`
+	OperationName string `json:"operation"     ch:"operation_name"`
 	GroupID       string `json:"groupId"       ch:"error_group_id"`
 	ErrorCount    int64  `json:"errorCount"    ch:"error_count"`
 }

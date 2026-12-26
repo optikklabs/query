@@ -16,12 +16,12 @@ type GroupPartitionsRow struct {
 }
 
 type ProducerNode struct {
-	Service    string  `json:"service"`
-	RatePerSec float64 `json:"ratePerSec"`
-	ErrorRate  float64 `json:"errorRate"`
-	P50Ms      float64 `json:"p50Ms"`
-	P95Ms      float64 `json:"p95Ms"`
-	P99Ms      float64 `json:"p99Ms"`
+	Service    string   `json:"service"`
+	RatePerSec float64  `json:"ratePerSec"`
+	ErrorRate  *float64 `json:"errorRate"`
+	P50Ms      *float64 `json:"p50Ms"`
+	P95Ms      *float64 `json:"p95Ms"`
+	P99Ms      *float64 `json:"p99Ms"`
 }
 
 type TopicNode struct {
@@ -32,13 +32,13 @@ type TopicNode struct {
 }
 
 type ConsumerNode struct {
-	Service    string  `json:"service"`
-	Group      string  `json:"group"`
-	RatePerSec float64 `json:"ratePerSec"`
-	ErrorRate  float64 `json:"errorRate"`
-	P50Ms      float64 `json:"p50Ms"`
-	P95Ms      float64 `json:"p95Ms"`
-	P99Ms      float64 `json:"p99Ms"`
+	Service    string   `json:"service"`
+	Group      string   `json:"group"`
+	RatePerSec float64  `json:"ratePerSec"`
+	ErrorRate  *float64 `json:"errorRate"`
+	P50Ms      *float64 `json:"p50Ms"`
+	P95Ms      *float64 `json:"p95Ms"`
+	P99Ms      *float64 `json:"p99Ms"`
 }
 
 type StreamEdge struct {
@@ -49,13 +49,13 @@ type StreamEdge struct {
 }
 
 type Pathway struct {
-	Producer          string  `json:"producer"`
-	Topic             string  `json:"topic"`
-	Group             string  `json:"group"`
-	Consumer          string  `json:"consumer"`
-	ProduceRatePerSec float64 `json:"produceRatePerSec"`
-	ConsumeRatePerSec float64 `json:"consumeRatePerSec"`
-	ErrorRate         float64 `json:"errorRate"`
+	Producer          string   `json:"producer"`
+	Topic             string   `json:"topic"`
+	Group             string   `json:"group"`
+	Consumer          string   `json:"consumer"`
+	ProduceRatePerSec float64  `json:"produceRatePerSec"`
+	ConsumeRatePerSec float64  `json:"consumeRatePerSec"`
+	ErrorRate         *float64 `json:"errorRate"`
 }
 
 type TopologyResponse struct {

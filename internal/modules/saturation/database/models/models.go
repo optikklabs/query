@@ -3,15 +3,15 @@ package models
 import "github.com/optikklabs/query/internal/shared/contracts"
 
 type DatastoreSystemRow struct {
-	System            string  `json:"system"`
-	Category          string  `json:"category"`
-	QueryCount        int64   `json:"queryCount"`
-	AvgLatencyMs      float64 `json:"avgLatencyMs"`
-	P95LatencyMs      float64 `json:"p95LatencyMs"`
-	ErrorRate         float64 `json:"errorRate"`
-	ActiveConnections int64   `json:"activeConnections"`
-	Region            string  `json:"region"`
-	LastSeen          string  `json:"lastSeen"`
+	System            string   `json:"system"`
+	Category          string   `json:"category"`
+	QueryCount        int64    `json:"queryCount"`
+	AvgLatencyMs      float64  `json:"avgLatencyMs"`
+	P95LatencyMs      float64  `json:"p95LatencyMs"`
+	ErrorRate         *float64 `json:"errorRate"`
+	ActiveConnections int64    `json:"activeConnections"`
+	Region            string   `json:"region"`
+	LastSeenMs        int64    `json:"lastSeenMs"`
 }
 
 type LatencyTimeSeries struct {
@@ -47,11 +47,11 @@ type QueryPerformanceCatalogue struct {
 }
 
 type QueryPerformancePoint struct {
-	TimeBucketMs int64   `json:"timeBucketMs"`
-	P50Ms        float64 `json:"p50Ms"`
-	P95Ms        float64 `json:"p95Ms"`
-	P99Ms        float64 `json:"p99Ms"`
-	OpsPerSec    float64 `json:"opsPerSec"`
+	TimeBucketMs int64    `json:"timeBucketMs"`
+	P50Ms        *float64 `json:"p50Ms"`
+	P95Ms        *float64 `json:"p95Ms"`
+	P99Ms        *float64 `json:"p99Ms"`
+	OpsPerSec    float64  `json:"opsPerSec"`
 }
 
 type QueryPerformanceSeries struct {
@@ -69,15 +69,15 @@ type QueryPerformanceResponse struct {
 }
 
 type SlowQueryPattern struct {
-	QueryHash      string  `json:"queryHash"`
-	QueryText      string  `json:"queryText"`
-	DBSystem       string  `json:"dbSystem"`
-	CollectionName string  `json:"collectionName"`
-	P50Ms          float64 `json:"p50Ms"`
-	P95Ms          float64 `json:"p95Ms"`
-	P99Ms          float64 `json:"p99Ms"`
-	CallCount      int64   `json:"callCount"`
-	ErrorCount     int64   `json:"errorCount"`
+	QueryHash      string   `json:"queryHash"`
+	QueryText      string   `json:"queryText"`
+	DBSystem       string   `json:"dbSystem"`
+	CollectionName string   `json:"collectionName"`
+	P50Ms          *float64 `json:"p50Ms"`
+	P95Ms          *float64 `json:"p95Ms"`
+	P99Ms          *float64 `json:"p99Ms"`
+	CallCount      int64    `json:"callCount"`
+	ErrorCount     int64    `json:"errorCount"`
 }
 
 type QueryPatternsPage struct {
@@ -95,7 +95,7 @@ type QuerySummary struct {
 	QueryText      string         `json:"queryText"`
 	DbSystem       string         `json:"dbSystem"`
 	CollectionName string         `json:"collectionName"`
-	OperationName  string         `json:"operationName"`
+	OperationName  string         `json:"operation"`
 	CallCount      int64          `json:"callCount"`
 	ErrorCount     int64          `json:"errorCount"`
 	P50Ms          *float64       `json:"p50Ms"`
@@ -116,12 +116,12 @@ type QueryTimeseriesPoint struct {
 }
 
 type QueryExecution struct {
-	Timestamp  string   `json:"timestamp"`
-	TraceID    string   `json:"traceId"`
-	SpanID     string   `json:"spanId"`
-	DurationMs float64  `json:"durationMs"`
-	IsError    bool     `json:"isError"`
-	Service    string   `json:"service"`
-	Host       string   `json:"host"`
-	Rows       *float64 `json:"rows"`
+	TimestampMs int64    `json:"timestampMs"`
+	TraceID     string   `json:"traceId"`
+	SpanID      string   `json:"spanId"`
+	DurationMs  float64  `json:"durationMs"`
+	IsError     bool     `json:"isError"`
+	Service     string   `json:"service"`
+	Host        string   `json:"host"`
+	Rows        *float64 `json:"rows"`
 }

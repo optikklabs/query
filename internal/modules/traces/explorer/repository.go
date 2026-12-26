@@ -47,7 +47,7 @@ func (r *Repository) Query(ctx context.Context, req QueryRequest, cur *TraceCurs
 	if cur != nil {
 		where += ` AND (timestamp, trace_id, span_id) < (@curStart, @curTraceID, @curSpanID)`
 		args = append(args,
-			chargs.Nanos("curStart", time.Unix(0, int64(cur.StartNs))),
+			chargs.Nanos("curStart", time.Unix(0, int64(cur.StartNs)).UTC()),
 			clickhouse.Named("curTraceID", cur.TraceID),
 			clickhouse.Named("curSpanID", cur.SpanID),
 		)

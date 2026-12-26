@@ -19,8 +19,8 @@ type Evaluator struct {
 	PromptTemplate string           `json:"promptTemplate,omitempty"`
 	Enabled        bool             `json:"enabled"`
 	Analytics      EvaluatorMetrics `json:"analytics"`
-	CreatedAt      time.Time        `json:"createdAt"`
-	UpdatedAt      time.Time        `json:"updatedAt"`
+	CreatedAtMs    int64            `json:"createdAtMs"`
+	UpdatedAtMs    int64            `json:"updatedAtMs"`
 }
 
 type EvaluatorMetrics struct {

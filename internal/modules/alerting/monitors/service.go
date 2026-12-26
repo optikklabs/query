@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/optikklabs/query/internal/infra/cursor"
 	dbutil "github.com/optikklabs/query/internal/infra/database"
 	models "github.com/optikklabs/query/internal/modules/alerting/shared/models"
 	alertquery "github.com/optikklabs/query/internal/modules/alerting/shared/query"
@@ -59,10 +60,17 @@ func (s *Service) GetByID(ctx context.Context, tenantID, id int64) (MonitorRespo
 }
 
 func (s *Service) List(ctx context.Context, tenantID int64, q ListQuery) (MonitorListResponse, error) {
-	rows, err := s.repo.List(ctx, tenantID, q)
+	cur, err := cursor.Decode[MonitorCursor](q.Cursor)
 	if err != nil {
 		return MonitorListResponse{}, err
 	}
+	rows, err := s.repo.List(ctx, tenantID, q, cur)
+	if err != nil {
+		return MonitorListResponse{}, err
+	}
+	rows, pageInfo := cursor.Paginate(rows, q.Limit, func(r models.MonitorWithStateRow) string {
+		return cursor.Encode(MonitorCursor{CreatedAt: r.CreatedAt.UTC(), ID: r.ID})
+	})
 	// Counts back the status tabs, so they ignore the tab filters.
 	tabless := q
 	tabless.Statuses, tabless.Muted = nil, nil
@@ -74,7 +82,7 @@ func (s *Service) List(ctx context.Context, tenantID int64, q ListQuery) (Monito
 	for _, row := range rows {
 		items = append(items, toResponse(row.MonitorRow, row.MonitorStateRow))
 	}
-	return MonitorListResponse{Items: items, Counts: counts}, nil
+	return MonitorListResponse{Items: items, Counts: counts, PageInfo: pageInfo}, nil
 }
 
 func buildMonitorRow(tenantID, userID int64, req CreateMonitorRequest) (models.MonitorRow, error) {

@@ -1,6 +1,7 @@
 package spanstats
 
 import (
+	"fmt"
 	"math"
 	"strconv"
 	"strings"
@@ -71,10 +72,26 @@ func (l Latency) P50P95(qs []float64) (p50, p95 float64) {
 	return l.At(qs, P50), l.At(qs, P95)
 }
 
-// QuantileAt returns qs[i], or 0 when i is out of range or the value is NaN/Inf.
-func QuantileAt(qs []float64, i int) float64 {
-	if i < 0 || i >= len(qs) || math.IsNaN(qs[i]) || math.IsInf(qs[i], 0) {
-		return 0
+// FiniteFloat rejects NaN/Inf instead of silently substituting 0.
+func FiniteFloat(v float64, label string) (float64, error) {
+	if math.IsNaN(v) || math.IsInf(v, 0) {
+		return 0, fmt.Errorf("spanstats: %s is non-finite (%v)", label, v)
 	}
-	return qs[i]
+	return v, nil
+}
+
+// FiniteQuantile reads qs[i] when hasData is true, returning an error when the
+// projection is short or non-finite. Returns (nil, nil) when hasData is false.
+func FiniteQuantile(qs []float64, i int, hasData bool, label string) (*float64, error) {
+	if !hasData {
+		return nil, nil //nolint:nilnil // nil quantile represents an unmeasured value when hasData is false
+	}
+	if i < 0 || i >= len(qs) {
+		return nil, fmt.Errorf("spanstats: %s quantile index %d out of range (len %d)", label, i, len(qs))
+	}
+	v, err := FiniteFloat(qs[i], label)
+	if err != nil {
+		return nil, err
+	}
+	return &v, nil
 }

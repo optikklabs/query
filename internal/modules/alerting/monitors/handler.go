@@ -5,7 +5,7 @@ import (
 
 	models "github.com/optikklabs/query/internal/modules/alerting/shared/models"
 	"github.com/optikklabs/query/internal/modules/alerting/shared/query"
-	"github.com/optikklabs/query/internal/shared/errorcode"
+	"github.com/optikklabs/query/internal/shared/contracts"
 	httputil "github.com/optikklabs/query/internal/shared/httputil"
 )
 
@@ -34,7 +34,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	}
 	res, err := h.Service.List(r.Context(), httputil.Tenant(r).TenantID, q)
 	if err != nil {
-		httputil.RespondServiceError(w, r, err, "failed to list monitors")
+		httputil.RespondServiceError(w, r, err, "Failed to list monitors")
 		return
 	}
 	httputil.RespondOK(w, res)
@@ -57,13 +57,7 @@ func parseListQuery(w http.ResponseWriter, r *http.Request) (q ListQuery, ok boo
 	if q.Limit, ok = httputil.QueryLimit(w, r, defaultListLimit, maxListLimit); !ok {
 		return q, false
 	}
-	if q.Offset, ok = httputil.QueryInt(w, r, "offset", 0); !ok {
-		return q, false
-	}
-	if q.Offset < 0 {
-		httputil.RespondErrorWithCause(w, r, http.StatusBadRequest, errorcode.Validation, "offset must not be negative", nil)
-		return q, false
-	}
+	q.Cursor = r.URL.Query().Get("cursor")
 	return q, true
 }
 
@@ -75,7 +69,7 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 	}
 	res, err := h.Service.GetByID(r.Context(), tenant.TenantID, id)
 	if err != nil {
-		httputil.RespondServiceError(w, r, err, "monitor request failed")
+		httputil.RespondServiceError(w, r, err, "Failed to load monitor")
 		return
 	}
 	httputil.RespondOK(w, res)
@@ -89,7 +83,7 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 	}
 	res, err := h.Service.Create(r.Context(), tenant.TenantID, tenant.UserID, req)
 	if err != nil {
-		httputil.RespondServiceError(w, r, err, "monitor request failed")
+		httputil.RespondServiceError(w, r, err, "Failed to create monitor")
 		return
 	}
 	httputil.RespondOK(w, res)
@@ -107,7 +101,7 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 	}
 	res, err := h.Service.Update(r.Context(), tenant.TenantID, tenant.UserID, id, req)
 	if err != nil {
-		httputil.RespondServiceError(w, r, err, "monitor request failed")
+		httputil.RespondServiceError(w, r, err, "Failed to update monitor")
 		return
 	}
 	httputil.RespondOK(w, res)
@@ -120,8 +114,8 @@ func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := h.Service.Delete(r.Context(), tenant.TenantID, id); err != nil {
-		httputil.RespondServiceError(w, r, err, "monitor request failed")
+		httputil.RespondServiceError(w, r, err, "Failed to delete monitor")
 		return
 	}
-	httputil.RespondOK(w, map[string]any{"deleted": id})
+	httputil.RespondOK(w, contracts.DeletedResponse[int64]{Deleted: id})
 }

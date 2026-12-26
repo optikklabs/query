@@ -18,7 +18,7 @@ type AttrFilter struct {
 }
 
 var ValidAttrOps = map[string]struct{}{
-	"": {}, "eq": {}, "neq": {}, "contains": {}, "regex": {},
+	"eq": {}, "neq": {}, "contains": {}, "regex": {},
 	"gt": {}, "gte": {}, "lt": {}, "lte": {}, "exists": {}, "not_exists": {},
 }
 

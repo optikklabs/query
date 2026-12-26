@@ -4,36 +4,43 @@ import (
 	"time"
 
 	models "github.com/optikklabs/query/internal/modules/alerting/shared/models"
+	"github.com/optikklabs/query/internal/shared/contracts"
 	"github.com/optikklabs/query/internal/shared/nullable"
 )
 
+type MonitorCursor struct {
+	CreatedAt time.Time `json:"createdAt"`
+	ID        int64     `json:"id"`
+}
+
 type MonitorResponse struct {
-	ID               int64                `json:"id"`
-	Name             string               `json:"name"`
-	Type             string               `json:"type"`
-	Priority         string               `json:"priority"`
-	Status           string               `json:"status"`
-	CurrentValue     *float64             `json:"currentValue,omitempty"`
-	Scope            models.Scope         `json:"scope"`
-	Query            models.MonitorQuery  `json:"query"`
-	Conditions       models.Conditions    `json:"conditions"`
-	Notify           models.NotifyTargets `json:"notify"`
-	MessageBody      string               `json:"messageBody,omitempty"`
-	RunbookURL       string               `json:"runbookUrl,omitempty"`
-	Tags             []string             `json:"tags"`
-	EvalEverySec     int                  `json:"evalEverySec"`
-	RenotifyEverySec *int                 `json:"renotifyEverySec,omitempty"`
-	MutedUntil       *time.Time           `json:"mutedUntil,omitempty"`
-	Active           bool                 `json:"active"`
-	LastEvaluatedAt  *time.Time           `json:"lastEvaluatedAt,omitempty"`
-	TriggeredAt      *time.Time           `json:"triggeredAt,omitempty"`
-	CreatedAt        time.Time            `json:"createdAt"`
-	UpdatedAt        *time.Time           `json:"updatedAt,omitempty"`
+	ID                int64                `json:"id"`
+	Name              string               `json:"name"`
+	Type              string               `json:"type"`
+	Priority          string               `json:"priority"`
+	Status            string               `json:"status"`
+	CurrentValue      *float64             `json:"currentValue"`
+	Scope             models.Scope         `json:"scope"`
+	Query             models.MonitorQuery  `json:"query"`
+	Conditions        models.Conditions    `json:"conditions"`
+	Notify            models.NotifyTargets `json:"notify"`
+	MessageBody       string               `json:"messageBody"`
+	RunbookURL        string               `json:"runbookUrl"`
+	Tags              []string             `json:"tags"`
+	EvalEverySec      int                  `json:"evalEverySec"`
+	RenotifyEverySec  *int                 `json:"renotifyEverySec"`
+	MutedUntilMs      *int64               `json:"mutedUntilMs"`
+	Active            bool                 `json:"active"`
+	LastEvaluatedAtMs *int64               `json:"lastEvaluatedAtMs"`
+	TriggeredAtMs     *int64               `json:"triggeredAtMs"`
+	CreatedAtMs       int64                `json:"createdAtMs"`
+	UpdatedAtMs       *int64               `json:"updatedAtMs"`
 }
 
 type MonitorListResponse struct {
-	Items  []MonitorResponse `json:"items"`
-	Counts StatusCounts      `json:"counts"`
+	Items    []MonitorResponse  `json:"items"`
+	Counts   StatusCounts       `json:"counts"`
+	PageInfo contracts.PageInfo `json:"pageInfo"`
 }
 
 type StatusCounts struct {
@@ -47,26 +54,26 @@ type StatusCounts struct {
 
 func toResponse(row models.MonitorRow, state models.MonitorStateRow) MonitorResponse {
 	return MonitorResponse{
-		ID:               row.ID,
-		Name:             row.Name,
-		Type:             row.Type,
-		Priority:         row.Priority,
-		Status:           state.Status,
-		CurrentValue:     nullable.Ptr(state.CurrentValue.Float64, state.CurrentValue.Valid),
-		Scope:            row.Scope,
-		Query:            row.Query,
-		Conditions:       row.Conditions,
-		Notify:           row.Notify,
-		MessageBody:      row.MessageBody.String,
-		RunbookURL:       row.RunbookURL.String,
-		Tags:             nullable.OrEmpty(row.Tags),
-		EvalEverySec:     row.EvalEverySec,
-		RenotifyEverySec: nullable.Ptr(int(row.RenotifyEverySec.Int64), row.RenotifyEverySec.Valid),
-		MutedUntil:       nullable.Ptr(row.MutedUntil.Time, row.MutedUntil.Valid),
-		Active:           row.Active,
-		CreatedAt:        row.CreatedAt,
-		UpdatedAt:        nullable.Ptr(row.UpdatedAt.Time, row.UpdatedAt.Valid),
-		LastEvaluatedAt:  nullable.Ptr(state.LastEvaluatedAt.Time, state.LastEvaluatedAt.Valid),
-		TriggeredAt:      nullable.Ptr(state.TriggeredAt.Time, state.TriggeredAt.Valid),
+		ID:                row.ID,
+		Name:              row.Name,
+		Type:              row.Type,
+		Priority:          row.Priority,
+		Status:            state.Status,
+		CurrentValue:      nullable.Ptr(state.CurrentValue.Float64, state.CurrentValue.Valid),
+		Scope:             row.Scope,
+		Query:             row.Query,
+		Conditions:        row.Conditions,
+		Notify:            row.Notify,
+		MessageBody:       row.MessageBody.String,
+		RunbookURL:        row.RunbookURL.String,
+		Tags:              nullable.OrEmpty(row.Tags),
+		EvalEverySec:      row.EvalEverySec,
+		RenotifyEverySec:  nullable.Ptr(int(row.RenotifyEverySec.Int64), row.RenotifyEverySec.Valid),
+		MutedUntilMs:      nullable.UnixMsPtr(row.MutedUntil.Time, row.MutedUntil.Valid),
+		Active:            row.Active,
+		CreatedAtMs:       row.CreatedAt.UnixMilli(),
+		UpdatedAtMs:       nullable.UnixMsPtr(row.UpdatedAt.Time, row.UpdatedAt.Valid),
+		LastEvaluatedAtMs: nullable.UnixMsPtr(state.LastEvaluatedAt.Time, state.LastEvaluatedAt.Valid),
+		TriggeredAtMs:     nullable.UnixMsPtr(state.TriggeredAt.Time, state.TriggeredAt.Valid),
 	}
 }

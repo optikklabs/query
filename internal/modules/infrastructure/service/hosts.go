@@ -8,9 +8,11 @@ import (
 
 	"github.com/optikklabs/query/internal/modules/infrastructure/models"
 	"github.com/optikklabs/query/internal/modules/infrastructure/repository"
-	"github.com/optikklabs/query/internal/shared/httputil"
+	"github.com/optikklabs/query/internal/shared/errorcode"
 	"github.com/optikklabs/query/internal/shared/infraconsts"
 	"github.com/optikklabs/query/internal/shared/metrics"
+	"github.com/optikklabs/query/internal/shared/nullable"
+	"github.com/optikklabs/query/internal/shared/spanstats"
 )
 
 func (s *Service) GetHosts(ctx context.Context, tenantID, startMs, endMs int64, serviceName string) ([]models.Host, error) {
@@ -33,7 +35,7 @@ func (s *Service) GetHosts(ctx context.Context, tenantID, startMs, endMs int64, 
 	if err != nil {
 		return nil, err
 	}
-	return enrichWithSpans(byHost, spans, endMs-startMs), nil
+	return enrichWithSpans(byHost, spans, endMs-startMs)
 }
 
 func foldUtilization(rows []repository.HostMetricRow) (map[string]models.Host, []string) {
@@ -65,11 +67,11 @@ func foldUtilization(rows []repository.HostMetricRow) (map[string]models.Host, [
 	return byHost, order
 }
 
-func enrichWithSpans(byHost map[string]models.Host, spans []repository.HostSpansRow, windowMs int64) []models.Host {
-	durationSec := float64(windowMs) / 1000.0
-	if durationSec <= 0 {
-		durationSec = 1
+func enrichWithSpans(byHost map[string]models.Host, spans []repository.HostSpansRow, windowMs int64) ([]models.Host, error) {
+	if windowMs <= 0 {
+		return nil, errorcode.ValidationError{Msg: "time window must be positive"}
 	}
+	durationSec := float64(windowMs) / 1000.0
 	out := make([]models.Host, 0, len(spans))
 	for _, row := range spans {
 		h := byHost[row.Host]
@@ -79,27 +81,40 @@ func enrichWithSpans(byHost map[string]models.Host, spans []repository.HostSpans
 		errs := int64(row.ErrorCount)
 		errRate := metrics.Percentage(errs, total)
 		rps := float64(total) / durationSec
-		p99 := httputil.SanitizeFloat(row.P99Ms)
 
 		h.Zone = row.Zone
 		h.RPS = &rps
-		h.ErrorRate = &errRate
-		h.P99Ms = &p99
-		h.Status = classifyHost(errRate, row.P99Ms)
-		h.LastSeen = &row.LastSeen
+		h.ErrorRate = errRate
+		if total > 0 {
+			p99, err := spanstats.FiniteFloat(row.P99Ms, "infrastructure.hosts.p99Ms")
+			if err != nil {
+				return nil, err
+			}
+			h.P99Ms = &p99
+		}
+		h.Status = classifyHost(errRate, h.P99Ms)
+		h.LastSeenMs = nullable.UnixMsPtr(row.LastSeen, true)
 		h.RequestCount = total
 		h.ErrorCount = errs
 		out = append(out, h)
 	}
-	return out
+	return out, nil
 }
 
 // classifyHost grades a host by its error rate (a percentage) and p99.
-func classifyHost(errRate, p99Ms float64) models.HostStatus {
+func classifyHost(errRate, p99Ms *float64) models.HostStatus {
+	er := 0.0
+	if errRate != nil {
+		er = *errRate
+	}
+	p99 := 0.0
+	if p99Ms != nil {
+		p99 = *p99Ms
+	}
 	switch {
-	case errRate > infraconsts.UnhealthyErrorPct || p99Ms >= 2000:
+	case er > infraconsts.UnhealthyErrorPct || p99 >= 2000:
 		return models.HostError
-	case errRate > infraconsts.DegradedErrorPct || p99Ms >= 1000:
+	case er > infraconsts.DegradedErrorPct || p99 >= 1000:
 		return models.HostWarn
 	default:
 		return models.HostHealthy
@@ -121,7 +136,7 @@ func subsystemForHost(host string) string {
 func toneForSaturation(pct *float64) string {
 	switch {
 	case pct == nil:
-		return "ok"
+		return "neutral"
 	case *pct >= 90:
 		return "err"
 	case *pct >= 70:
@@ -166,7 +181,9 @@ func foldMem(m map[string]float64) *float64 {
 		values = append(values, infraconsts.RatioPct(v))
 	}
 	if heapMax := m[infraconsts.MetricJVMMemoryMax]; heapMax > 0 {
-		values = append(values, infraconsts.RatioPct(m[infraconsts.MetricJVMMemoryUsed]/heapMax))
+		if heapUsed, ok := m[infraconsts.MetricJVMMemoryUsed]; ok {
+			values = append(values, infraconsts.RatioPct(heapUsed/heapMax))
+		}
 	}
 	return infraconsts.Mean(values)
 }

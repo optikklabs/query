@@ -29,6 +29,21 @@ type PageInfo struct {
 	Limit      int    `json:"limit"`
 }
 
+// DeletedResponse acknowledges deletion of a resource by ID or name.
+type DeletedResponse[T comparable] struct {
+	Deleted T `json:"deleted"`
+}
+
+// ItemsResponse wraps an unpaginated list endpoint.
+type ItemsResponse[T any] struct {
+	Items []T `json:"items"`
+}
+
+// OKResponse acknowledges a write operation that returns no resource body.
+type OKResponse struct {
+	OK bool `json:"ok"`
+}
+
 func Success(data any) APIResponse {
 	return APIResponse{Success: true, Data: emptyIfNilSlice(data), Timestamp: time.Now().UTC()}
 }

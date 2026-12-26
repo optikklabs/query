@@ -32,5 +32,5 @@ func (m *Module) RegisterRoutes(group chi.Router) {
 	group.Get("/errors/groups/{groupId}/latest-occurrence", h.GetErrorGroupLatestOccurrence)
 	group.Get("/errors/groups/{groupId}/facets", h.GetErrorGroupFacets)
 
-	group.Get("/spans/error-hotspot", h.GetErrorHotspot)
+	group.Get("/errors/hotspot", h.GetErrorHotspot)
 }

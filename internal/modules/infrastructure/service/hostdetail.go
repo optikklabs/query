@@ -48,7 +48,7 @@ func (s *Service) GetHostOverview(ctx context.Context, tenantID int64, host stri
 
 	out := models.HostOverview{
 		Host:             host,
-		LastSeen:         meta.LastSeen,
+		LastSeenMs:       nullable.TimePtrMs(meta.LastSeen),
 		Environments:     nullable.OrEmpty(meta.Environments),
 		Namespaces:       nullable.OrEmpty(meta.Namespaces),
 		AvailableMetrics: nullable.OrEmpty(seriesdefs.Host.GroupsFor(meta.MetricNames)),

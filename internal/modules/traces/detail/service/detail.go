@@ -65,11 +65,11 @@ func mapExplicitEvents(rows []spanEventRow) ([]models.SpanEvent, map[string]bool
 			seenException[row.SpanID] = true
 		}
 		events = append(events, models.SpanEvent{
-			SpanID:     row.SpanID,
-			TraceID:    row.TraceID,
-			EventName:  row.Event.Name,
-			Timestamp:  time.Unix(0, int64(row.Event.TimeUnixNano)),
-			Attributes: marshalAttributes(row.Event.Attributes),
+			SpanID:      row.SpanID,
+			TraceID:     row.TraceID,
+			EventName:   row.Event.Name,
+			TimestampMs: time.Unix(0, int64(row.Event.TimeUnixNano)).UTC().UnixMilli(),
+			Attributes:  marshalAttributes(row.Event.Attributes),
 		})
 	}
 	return events, seenException
@@ -86,7 +86,7 @@ func mapExceptionEvent(row exceptionRow) models.SpanEvent {
 	if row.ExceptionStacktrace != "" {
 		attrs["exception.stacktrace"] = row.ExceptionStacktrace
 	}
-	return models.SpanEvent{SpanID: row.SpanID, TraceID: row.TraceID, EventName: "exception", Timestamp: row.Timestamp, Attributes: marshalAttributes(attrs)}
+	return models.SpanEvent{SpanID: row.SpanID, TraceID: row.TraceID, EventName: "exception", TimestampMs: row.Timestamp.UnixMilli(), Attributes: marshalAttributes(attrs)}
 }
 
 func marshalAttributes(attrs map[string]string) string {
@@ -102,7 +102,7 @@ func marshalAttributes(attrs map[string]string) string {
 
 func sortSpanEvents(events []models.SpanEvent) {
 	slices.SortFunc(events, func(a, b models.SpanEvent) int {
-		return cmp.Or(a.Timestamp.Compare(b.Timestamp), strings.Compare(a.SpanID, b.SpanID), strings.Compare(a.EventName, b.EventName))
+		return cmp.Or(cmp.Compare(a.TimestampMs, b.TimestampMs), strings.Compare(a.SpanID, b.SpanID), strings.Compare(a.EventName, b.EventName))
 	})
 }
 

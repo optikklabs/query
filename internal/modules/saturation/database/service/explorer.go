@@ -3,10 +3,8 @@ package service
 import (
 	"cmp"
 	"context"
-	"log/slog"
 	"slices"
 	"strings"
-	"time"
 
 	"golang.org/x/sync/errgroup"
 
@@ -30,12 +28,9 @@ func (s *Service) GetDatastoreSystems(ctx context.Context, tenantID, startMs, en
 		return nil
 	})
 	g.Go(func() error {
-		// Connection counts come from optional client metrics; without them
-		// the systems still list, just with no connection count.
 		c, err := s.repo.GetActiveConnectionsBySystem(gctx, tenantID, startMs, endMs)
 		if err != nil {
-			slog.WarnContext(gctx, "datastores: active connections lookup failed", slog.Any("error", err))
-			return nil
+			return err
 		}
 		conns = c
 		return nil
@@ -62,7 +57,7 @@ func mapDatastoreSystems(spanRows []repository.SystemSummaryRaw, conns map[strin
 			ErrorRate:         metrics.Percentage(errorCount, queryCount),
 			ActiveConnections: conns[r.DBSystem],
 			Region:            r.Region,
-			LastSeen:          r.LastSeen.Format(time.RFC3339),
+			LastSeenMs:        r.LastSeen.UnixMilli(),
 		})
 	}
 

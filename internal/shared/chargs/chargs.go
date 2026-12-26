@@ -12,7 +12,7 @@ import (
 // which truncates the bound, and against a DateTime64 key column ClickHouse's
 // primary-key analysis can then drop rows inside the final second.
 func Millis(name string, ms int64) driver.NamedDateValue {
-	return clickhouse.DateNamed(name, time.UnixMilli(ms), clickhouse.MilliSeconds)
+	return clickhouse.DateNamed(name, time.UnixMilli(ms).UTC(), clickhouse.MilliSeconds)
 }
 
 // Nanos binds a full-precision timestamp, for keyset cursors on DateTime64(9)

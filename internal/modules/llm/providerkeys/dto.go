@@ -3,11 +3,11 @@ package providerkeys
 import "time"
 
 type ProviderKey struct {
-	ID        int64     `json:"id"`
-	Provider  string    `json:"provider"`
-	Label     string    `json:"label"`
-	Last4     string    `json:"last4"`
-	CreatedAt time.Time `json:"createdAt"`
+	ID          int64  `json:"id"`
+	Provider    string `json:"provider"`
+	Label       string `json:"label"`
+	Last4       string `json:"last4"`
+	CreatedAtMs int64  `json:"createdAtMs"`
 }
 
 type CreateRequest struct {

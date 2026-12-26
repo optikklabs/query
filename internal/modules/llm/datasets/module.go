@@ -26,12 +26,10 @@ func (m *Module) Stop() error {
 }
 
 func (m *Module) RegisterRoutes(v1 chi.Router) {
-	v1.Route("/llm/datasets", func(r chi.Router) {
-		r.Get("/", m.handler.List)
-		r.Post("/", m.handler.Create)
-		r.Get("/{id}", m.handler.Get)
-		r.Delete("/{id}", m.handler.Delete)
-		r.Post("/{id}/items", m.handler.AddItems)
-		r.Post("/{id}/runs", m.handler.RunExperiment)
-	})
+	v1.Get("/llm/datasets", m.handler.List)
+	v1.Post("/llm/datasets", m.handler.Create)
+	v1.Get("/llm/datasets/{id}", m.handler.Get)
+	v1.Delete("/llm/datasets/{id}", m.handler.Delete)
+	v1.Post("/llm/datasets/{id}/items", m.handler.AddItems)
+	v1.Post("/llm/datasets/{id}/runs", m.handler.RunExperiment)
 }

@@ -2,6 +2,7 @@ package query
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"time"
 
@@ -52,13 +53,20 @@ func (b *APMBackend) Scalar(ctx context.Context, m models.MonitorRow, now time.T
 	if row.RequestCount == 0 {
 		return ScalarResult{HasData: false}, nil
 	}
-	row.P99 = spanstats.LatencyP99.At(row.QS, spanstats.P99)
+	p99, err := spanstats.FiniteQuantile(row.QS, 0, true, "alerting.apm.Scalar.p99")
+	if err != nil {
+		return ScalarResult{}, err
+	}
+	row.P99 = *p99
 
 	if minSample := m.Conditions.MinSample; minSample != nil && row.RequestCount < uint64(*minSample) {
 		return ScalarResult{HasData: false}, nil
 	}
 
-	value := apmTrackValue(q.Track, row, windowSec)
+	value, err := apmTrackValue(q.Track, row, windowSec)
+	if err != nil {
+		return ScalarResult{}, err
+	}
 	return ScalarResult{Value: value, HasData: true}, nil
 }
 
@@ -95,23 +103,37 @@ func (b *APMBackend) Series(ctx context.Context, m models.MonitorRow, windowMs i
 	out := make([]Point, 0, len(rows))
 	bucketSec := int64(timebucket.DisplayGrain(windowMs).Seconds())
 	for _, r := range rows {
-		p99 := spanstats.LatencyP99.At(r.QS, spanstats.P99)
-		row := apmAggRow{RequestCount: r.RequestCount, ErrorCount: r.ErrorCount, P99: p99}
-		out = append(out, Point{BucketMs: r.Bucket.UnixMilli(), Value: apmTrackValue(q.Track, row, bucketSec)})
+		if r.RequestCount == 0 {
+			continue
+		}
+		p99, err := spanstats.FiniteQuantile(r.QS, 0, true, "alerting.apm.Series.p99")
+		if err != nil {
+			return nil, err
+		}
+		row := apmAggRow{RequestCount: r.RequestCount, ErrorCount: r.ErrorCount, P99: *p99}
+		val, err := apmTrackValue(q.Track, row, bucketSec)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, Point{BucketMs: r.Bucket.UnixMilli(), Value: val})
 	}
 	return out, nil
 }
 
 // apmTrackValue is the tracked signal: error percentage, requests per
 // second, or p99 latency (ms) for the "latency" track.
-func apmTrackValue(track string, row apmAggRow, windowSec int64) float64 {
+func apmTrackValue(track string, row apmAggRow, windowSec int64) (float64, error) {
 	switch track {
 	case "errors":
-		return metrics.Percentage(row.ErrorCount, row.RequestCount)
+		pct := metrics.Percentage(row.ErrorCount, row.RequestCount)
+		if pct == nil {
+			return 0, fmt.Errorf("alerting.apm: track %q has zero requests", track)
+		}
+		return *pct, nil
 	case "hits":
-		return float64(row.RequestCount) / float64(windowSec)
+		return float64(row.RequestCount) / float64(windowSec), nil
 	default:
-		return row.P99
+		return row.P99, nil
 	}
 }
 

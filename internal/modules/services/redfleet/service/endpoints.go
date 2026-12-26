@@ -6,7 +6,6 @@ import (
 	"github.com/optikklabs/query/internal/infra/cursor"
 	"github.com/optikklabs/query/internal/modules/services/redfleet/filter"
 	"github.com/optikklabs/query/internal/modules/services/redfleet/models"
-	"github.com/optikklabs/query/internal/shared/httputil"
 )
 
 func (s *Service) GetTopEndpointsCombined(
@@ -24,10 +23,16 @@ func (s *Service) GetTopEndpointsCombined(
 		})
 	})
 
-	durationSec := windowSeconds(f)
+	durationSec, err := windowSeconds(f)
+	if err != nil {
+		return models.PaginatedEndpoints{}, err
+	}
 	results := make([]models.TopEndpoint, len(rows))
 	for i, row := range rows {
-		results[i] = toTopEndpoint(row, durationSec)
+		results[i], err = toTopEndpoint(row, durationSec)
+		if err != nil {
+			return models.PaginatedEndpoints{}, err
+		}
 	}
 
 	return models.PaginatedEndpoints{Results: results, PageInfo: pageInfo}, nil
@@ -48,10 +53,16 @@ func (s *Service) GetTopDBQueries(
 		})
 	})
 
-	durationSec := windowSeconds(f)
+	durationSec, err := windowSeconds(f)
+	if err != nil {
+		return models.PaginatedDBQueries{}, err
+	}
 	results := make([]models.TopDBQuery, len(rows))
 	for i, row := range rows {
-		results[i] = toTopDBQuery(row, durationSec)
+		results[i], err = toTopDBQuery(row, durationSec)
+		if err != nil {
+			return models.PaginatedDBQueries{}, err
+		}
 	}
 
 	return models.PaginatedDBQueries{Results: results, PageInfo: pageInfo}, nil
@@ -64,12 +75,24 @@ func (s *Service) GetOperationBaseline(
 	if err != nil {
 		return models.OperationBaseline{}, err
 	}
+	var p50, p95, p99 *float64
+	if row.SpanCount > 0 {
+		if p50, err = finitePtr(row.P50Ms, "redfleet.baseline.p50"); err != nil {
+			return models.OperationBaseline{}, err
+		}
+		if p95, err = finitePtr(row.P95Ms, "redfleet.baseline.p95"); err != nil {
+			return models.OperationBaseline{}, err
+		}
+		if p99, err = finitePtr(row.P99Ms, "redfleet.baseline.p99"); err != nil {
+			return models.OperationBaseline{}, err
+		}
+	}
 	return models.OperationBaseline{
 		ServiceName:   serviceName,
 		OperationName: operationName,
-		P50Ms:         httputil.SanitizeFloat(row.P50Ms),
-		P95Ms:         httputil.SanitizeFloat(row.P95Ms),
-		P99Ms:         httputil.SanitizeFloat(row.P99Ms),
+		P50Ms:         p50,
+		P95Ms:         p95,
+		P99Ms:         p99,
 		SpanCount:     int64(row.SpanCount),
 	}, nil
 }

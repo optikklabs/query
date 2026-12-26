@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/optikklabs/query/internal/infra/cursor"
 	dbutil "github.com/optikklabs/query/internal/infra/database"
 	"github.com/optikklabs/query/internal/shared/errorcode"
 )
@@ -72,15 +73,30 @@ func (s *Service) GetPageDetail(ctx context.Context, tenantID, id int64) (Dashbo
 }
 
 func (s *Service) ListPages(ctx context.Context, tenantID int64, q ListPagesQuery) (DashboardPageListResponse, error) {
-	rows, total, err := s.repo.ListPages(ctx, tenantID, q)
+	cur, err := cursor.Decode[PageCursor](q.Cursor)
 	if err != nil {
 		return DashboardPageListResponse{}, err
 	}
+	rows, total, err := s.repo.ListPages(ctx, tenantID, q, cur)
+	if err != nil {
+		return DashboardPageListResponse{}, err
+	}
+	rows, pageInfo := cursor.Paginate(rows, q.Limit, func(row DashboardPageRow) string {
+		sortAt := row.CreatedAt
+		if row.UpdatedAt.Valid {
+			sortAt = row.UpdatedAt.Time
+		}
+		return cursor.Encode(PageCursor{
+			IsFavorite: row.IsFavorite,
+			SortAt:     sortAt.UTC(),
+			ID:         row.ID,
+		})
+	})
 	items := make([]DashboardPageResponse, 0, len(rows))
 	for _, row := range rows {
 		items = append(items, toPageResponse(row))
 	}
-	return DashboardPageListResponse{Items: items, Total: total}, nil
+	return DashboardPageListResponse{Items: items, Total: total, PageInfo: pageInfo}, nil
 }
 
 func (s *Service) CreateWidget(ctx context.Context, tenantID, pageID int64, req CreateWidgetRequest) (WidgetResponse, error) {

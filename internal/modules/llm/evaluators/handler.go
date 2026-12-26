@@ -3,6 +3,7 @@ package evaluators
 import (
 	"net/http"
 
+	"github.com/optikklabs/query/internal/shared/contracts"
 	httputil "github.com/optikklabs/query/internal/shared/httputil"
 )
 
@@ -19,10 +20,10 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	}
 	res, err := h.svc.List(r.Context(), httputil.Tenant(r).TenantID, startMs, endMs)
 	if err != nil {
-		httputil.RespondServiceError(w, r, err, "failed to list evaluators")
+		httputil.RespondServiceError(w, r, err, "Failed to list evaluators")
 		return
 	}
-	httputil.RespondOK(w, map[string]any{"items": res})
+	httputil.RespondOK(w, contracts.ItemsResponse[Evaluator]{Items: res})
 }
 
 func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
@@ -33,7 +34,7 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 	tenant := httputil.Tenant(r)
 	res, err := h.svc.Create(r.Context(), tenant.TenantID, tenant.UserID, req)
 	if err != nil {
-		httputil.RespondServiceError(w, r, err, "evaluator request failed")
+		httputil.RespondServiceError(w, r, err, "Failed to create evaluator")
 		return
 	}
 	httputil.RespondOK(w, res)
@@ -50,7 +51,7 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 	}
 	res, err := h.svc.Update(r.Context(), httputil.Tenant(r).TenantID, id, req)
 	if err != nil {
-		httputil.RespondServiceError(w, r, err, "evaluator request failed")
+		httputil.RespondServiceError(w, r, err, "Failed to update evaluator")
 		return
 	}
 	httputil.RespondOK(w, res)
@@ -62,8 +63,8 @@ func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := h.svc.Delete(r.Context(), httputil.Tenant(r).TenantID, id); err != nil {
-		httputil.RespondServiceError(w, r, err, "evaluator request failed")
+		httputil.RespondServiceError(w, r, err, "Failed to delete evaluator")
 		return
 	}
-	httputil.RespondOK(w, map[string]any{"deleted": id})
+	httputil.RespondOK(w, contracts.DeletedResponse[int64]{Deleted: id})
 }

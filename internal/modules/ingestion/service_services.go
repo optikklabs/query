@@ -101,9 +101,9 @@ func rankedServices(services map[string]*serviceAgg) ([]string, uint64, uint64) 
 
 func buildServiceRow(name string, agg *serviceAgg, prior uint64, spark *svcSeries, n int, totalRecords, totalBytes uint64) ServiceRow {
 	total, bytes := agg.records(), agg.bytes()
-	delta := 0.0
+	var delta *float64
 	if prior > 0 {
-		delta = (float64(total) - float64(prior)) / float64(prior) * 100
+		delta = new((float64(total) - float64(prior)) / float64(prior) * 100)
 	}
 	counts, byteSpark := make([]uint64, n), make([]uint64, n)
 	if spark != nil {

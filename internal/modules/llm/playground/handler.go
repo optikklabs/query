@@ -22,9 +22,9 @@ func (h *Handler) Complete(w http.ResponseWriter, r *http.Request) {
 	res, err := h.svc.Complete(r.Context(), httputil.Tenant(r).TenantID, req)
 	switch {
 	case errors.Is(err, errProviderFailed):
-		httputil.RespondErrorWithCause(w, r, http.StatusBadGateway, errorcode.Internal, "provider request failed", err)
+		httputil.RespondErrorWithCause(w, r, http.StatusBadGateway, errorcode.Internal, "Failed to complete prompt with LLM provider", err)
 	case err != nil:
-		httputil.RespondServiceError(w, r, err, "playground request failed")
+		httputil.RespondServiceError(w, r, err, "Failed to run playground completion")
 	default:
 		httputil.RespondOK(w, res)
 	}

@@ -7,6 +7,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/optikklabs/query/internal/shared/contracts"
 	"github.com/optikklabs/query/internal/shared/nullable"
 	"github.com/optikklabs/query/internal/shared/sqljson"
 )
@@ -42,32 +43,39 @@ type Owner struct {
 	Initials string `json:"initials"`
 }
 
+type PageCursor struct {
+	IsFavorite bool      `json:"isFavorite"`
+	SortAt     time.Time `json:"sortAt"`
+	ID         int64     `json:"id"`
+}
+
 type DashboardPageResponse struct {
-	ID          int64      `json:"id"`
-	Name        string     `json:"name"`
-	Description string     `json:"description,omitempty"`
-	Icon        string     `json:"icon"`
-	IconColor   string     `json:"iconColor"`
-	Tags        []string   `json:"tags"`
-	IsFavorite  bool       `json:"isFavorite"`
-	WidgetCount int        `json:"widgetCount"`
-	Owner       *Owner     `json:"owner,omitempty"`
-	CreatedAt   time.Time  `json:"createdAt"`
-	UpdatedAt   *time.Time `json:"updatedAt,omitempty"`
+	ID          int64    `json:"id"`
+	Name        string   `json:"name"`
+	Description string   `json:"description"`
+	Icon        string   `json:"icon"`
+	IconColor   string   `json:"iconColor"`
+	Tags        []string `json:"tags"`
+	IsFavorite  bool     `json:"isFavorite"`
+	WidgetCount int      `json:"widgetCount"`
+	Owner       *Owner   `json:"owner"`
+	CreatedAtMs int64    `json:"createdAtMs"`
+	UpdatedAtMs *int64   `json:"updatedAtMs"`
 }
 
 type DashboardPageListResponse struct {
-	Items []DashboardPageResponse `json:"items"`
-	Total int                     `json:"total"`
+	Items    []DashboardPageResponse `json:"items"`
+	Total    int                     `json:"total"`
+	PageInfo contracts.PageInfo      `json:"pageInfo"`
 }
 
 type WidgetResponse struct {
-	ID        int64           `json:"id"`
-	PageID    int64           `json:"pageId"`
-	Spec      json.RawMessage `json:"spec"`
-	Position  int             `json:"position"`
-	CreatedAt time.Time       `json:"createdAt"`
-	UpdatedAt *time.Time      `json:"updatedAt,omitempty"`
+	ID          int64           `json:"id"`
+	PageID      int64           `json:"pageId"`
+	Spec        json.RawMessage `json:"spec"`
+	Position    int             `json:"position"`
+	CreatedAtMs int64           `json:"createdAtMs"`
+	UpdatedAtMs *int64          `json:"updatedAtMs"`
 }
 
 type DashboardPageDetailResponse struct {
@@ -85,8 +93,8 @@ func toPageResponse(row DashboardPageRow) DashboardPageResponse {
 		Tags:        nullable.OrEmpty(row.Tags),
 		IsFavorite:  row.IsFavorite,
 		WidgetCount: row.WidgetCount,
-		CreatedAt:   row.CreatedAt,
-		UpdatedAt:   nullable.Ptr(row.UpdatedAt.Time, row.UpdatedAt.Valid),
+		CreatedAtMs: row.CreatedAt.UnixMilli(),
+		UpdatedAtMs: nullable.UnixMsPtr(row.UpdatedAt.Time, row.UpdatedAt.Valid),
 	}
 	if name := strings.TrimSpace(row.OwnerName.String); row.OwnerName.Valid && name != "" {
 		out.Owner = &Owner{Name: name, Initials: initials(name)}
@@ -96,12 +104,12 @@ func toPageResponse(row DashboardPageRow) DashboardPageResponse {
 
 func toWidgetResponse(row DashboardRow) WidgetResponse {
 	return WidgetResponse{
-		ID:        row.ID,
-		PageID:    row.PageID,
-		Spec:      json.RawMessage(row.SpecJSON),
-		Position:  row.Position,
-		CreatedAt: row.CreatedAt,
-		UpdatedAt: nullable.Ptr(row.UpdatedAt.Time, row.UpdatedAt.Valid),
+		ID:          row.ID,
+		PageID:      row.PageID,
+		Spec:        json.RawMessage(row.SpecJSON),
+		Position:    row.Position,
+		CreatedAtMs: row.CreatedAt.UnixMilli(),
+		UpdatedAtMs: nullable.UnixMsPtr(row.UpdatedAt.Time, row.UpdatedAt.Valid),
 	}
 }
 

@@ -10,7 +10,6 @@ import (
 
 	"github.com/optikklabs/query/internal/modules/deployments/models"
 	"github.com/optikklabs/query/internal/shared/errorcode"
-	"github.com/optikklabs/query/internal/shared/httputil"
 	"github.com/optikklabs/query/internal/shared/metrics"
 	"github.com/optikklabs/query/internal/shared/nullable"
 	"github.com/optikklabs/query/internal/shared/spanstats"
@@ -46,7 +45,7 @@ func (s *Service) List(ctx context.Context, req models.ListRequest) (models.List
 	if err != nil {
 		return models.ListResponse{}, err
 	}
-	return buildListResponse(rows, req.EndMs), nil
+	return buildListResponse(rows, req.EndMs)
 }
 
 func (s *Service) Compare(ctx context.Context, req models.DetailRequest) (models.CompareResponse, error) {
@@ -61,9 +60,13 @@ func (s *Service) Compare(ctx context.Context, req models.DetailRequest) (models
 	if comparison.BaselineVersion != nil && row.BaselineRequests == 0 {
 		return models.CompareResponse{}, errorcode.ValidationError{Msg: "baseline version has no traffic in the comparison window"}
 	}
+	cmpMetrics, err := buildComparisonMetrics(row, comparison.BaselineVersion != nil)
+	if err != nil {
+		return models.CompareResponse{}, err
+	}
 	return models.CompareResponse{
 		Context: comparison,
-		Metrics: buildComparisonMetrics(row, comparison.BaselineVersion != nil),
+		Metrics: cmpMetrics,
 	}, nil
 }
 
@@ -119,7 +122,7 @@ func (s *Service) dimensionDiff(
 	if err != nil {
 		return models.DimensionDiffResponse{}, err
 	}
-	return buildDimensionDiffResponse(comparison, rows), nil
+	return buildDimensionDiffResponse(comparison, rows)
 }
 
 // ---------------------------------------------------------------------------
@@ -170,7 +173,7 @@ func findContext(rows []models.RawDeploymentRow, req models.DetailRequest) (mode
 		Service:     req.Service,
 		Environment: req.Environment,
 		Version:     req.Version,
-		FirstSeen:   candidates[target].FirstSeen.UTC(),
+		FirstSeenMs: candidates[target].FirstSeen.UTC().UnixMilli(),
 		Window:      window,
 	}
 	if target > 0 {
@@ -229,10 +232,10 @@ func computeWindow(firstSeen time.Time, prevFirstSeen, nextFirstSeen *time.Time,
 	}
 
 	return models.Window{
-		CurrentStart:  windowStart,
-		CurrentEnd:    windowEnd,
-		BaselineStart: baselineStart,
-		BaselineEnd:   baselineEnd,
+		CurrentStartMs:  windowStart.UnixMilli(),
+		CurrentEndMs:    windowEnd.UnixMilli(),
+		BaselineStartMs: baselineStart.UnixMilli(),
+		BaselineEndMs:   baselineEnd.UnixMilli(),
 	}, nil
 }
 
@@ -240,14 +243,17 @@ func computeWindow(firstSeen time.Time, prevFirstSeen, nextFirstSeen *time.Time,
 // List response builder
 // ---------------------------------------------------------------------------
 
-func buildListResponse(rows []models.RawDeploymentRow, endMs int64) models.ListResponse {
+func buildListResponse(rows []models.RawDeploymentRow, endMs int64) (models.ListResponse, error) {
 	grouped, environmentSet, serviceSet := groupRowsByKey(rows)
 
 	results := make([]models.Deployment, 0, len(rows))
 	var latest *time.Time
 	for _, group := range grouped {
 		sortByFirstSeen(group)
-		items, groupLatest := buildDeploymentGroup(group, endMs)
+		items, groupLatest, err := buildDeploymentGroup(group, endMs)
+		if err != nil {
+			return models.ListResponse{}, err
+		}
 		results = append(results, items...)
 		if groupLatest != nil && (latest == nil || groupLatest.After(*latest)) {
 			latest = groupLatest
@@ -260,12 +266,12 @@ func buildListResponse(rows []models.RawDeploymentRow, endMs int64) models.ListR
 		Results:      results,
 		Environments: environments,
 		Summary: models.ListSummary{
-			DeploymentCount:  len(results),
-			ServiceCount:     len(serviceSet),
-			EnvironmentCount: len(environments),
-			LatestFirstSeen:  latest,
+			DeploymentCount:   len(results),
+			ServiceCount:      len(serviceSet),
+			EnvironmentCount:  len(environments),
+			LatestFirstSeenMs: nullable.TimePtrMs(latest),
 		},
-	}
+	}, nil
 }
 
 type deploymentKey struct{ service, environment string }
@@ -292,46 +298,62 @@ func groupRowsByKey(rows []models.RawDeploymentRow) (
 // buildDeploymentGroup converts a pre-sorted group of raw rows (same service +
 // environment) into Deployment response items with delta annotations. Returns
 // the latest FirstSeen within the group.
-func buildDeploymentGroup(group []models.RawDeploymentRow, endMs int64) ([]models.Deployment, *time.Time) {
+func buildDeploymentGroup(group []models.RawDeploymentRow, endMs int64) ([]models.Deployment, *time.Time, error) {
 	totalRequests := sumRequests(group)
 	items := make([]models.Deployment, len(group))
 	var latest *time.Time
 
 	for i, row := range group {
+		p95, err := spanstats.FiniteQuantile(row.QS, 0, row.Requests > 0, "deployments.list.p95Ms")
+		if err != nil {
+			return nil, nil, err
+		}
 		items[i] = models.Deployment{
-			Service:      row.Service,
-			Environment:  row.Environment,
-			Version:      row.Version,
-			FirstSeen:    row.FirstSeen.UTC(),
-			TimelineEnd:  time.UnixMilli(endMs).UTC(),
-			TrafficShare: metrics.Percentage(row.Requests, totalRequests),
-			RequestCount: row.Requests,
-			ErrorRate:    metrics.Percentage(row.Errors, row.Requests),
-			P95Ms:        p95From(row.QS),
+			Service:       row.Service,
+			Environment:   row.Environment,
+			Version:       row.Version,
+			FirstSeenMs:   row.FirstSeen.UTC().UnixMilli(),
+			TimelineEndMs: endMs,
+			TrafficShare:  metrics.Percentage(row.Requests, totalRequests),
+			RequestCount:  row.Requests,
+			ErrorRate:     metrics.Percentage(row.Errors, row.Requests),
+			P95Ms:         p95,
 		}
 		if i+1 < len(group) {
-			items[i].TimelineEnd = group[i+1].FirstSeen.UTC()
+			items[i].TimelineEndMs = group[i+1].FirstSeen.UTC().UnixMilli()
 		}
 		if i > 0 {
-			attachDeltas(&items[i], group[i-1])
+			if err := attachDeltas(&items[i], group[i-1]); err != nil {
+				return nil, nil, err
+			}
 		}
 		if latest == nil || row.FirstSeen.After(*latest) {
 			value := row.FirstSeen
 			latest = &value
 		}
 	}
-	return items, latest
+	return items, latest, nil
 }
 
 // attachDeltas sets PreviousVersion and metric deltas on item relative to
 // the previous deployment row in the same group.
-func attachDeltas(item *models.Deployment, previous models.RawDeploymentRow) {
+func attachDeltas(item *models.Deployment, previous models.RawDeploymentRow) error {
 	previousVersion := previous.Version
-	previousErrorRate := metrics.Percentage(previous.Errors, previous.Requests)
-	previousP95 := p95From(previous.QS)
 	item.PreviousVersion = &previousVersion
-	item.ErrorRateDelta = new(item.ErrorRate - previousErrorRate)
-	item.P95DeltaMs = new(item.P95Ms - previousP95)
+	item.ErrorRateDelta = diffPtr(item.ErrorRate, metrics.Percentage(previous.Errors, previous.Requests))
+	previousP95, err := spanstats.FiniteQuantile(previous.QS, 0, previous.Requests > 0, "deployments.previous.p95Ms")
+	if err != nil {
+		return err
+	}
+	item.P95DeltaMs = diffPtr(item.P95Ms, previousP95)
+	return nil
+}
+
+func diffPtr(curr, prev *float64) *float64 {
+	if curr == nil || prev == nil {
+		return nil
+	}
+	return new(*curr - *prev)
 }
 
 func sumRequests(group []models.RawDeploymentRow) uint64 {
@@ -347,7 +369,7 @@ func sumRequests(group []models.RawDeploymentRow) uint64 {
 func sortDeploymentResults(results []models.Deployment) {
 	slices.SortStableFunc(results, func(a, b models.Deployment) int {
 		return cmp.Or(
-			b.FirstSeen.Compare(a.FirstSeen),
+			cmp.Compare(b.FirstSeenMs, a.FirstSeenMs),
 			strings.Compare(a.Service, b.Service),
 			strings.Compare(a.Environment, b.Environment),
 			strings.Compare(a.Version, b.Version),
@@ -364,8 +386,8 @@ func buildTrafficResponse(
 	rows []models.RawTrafficRow,
 	requestedVersion string,
 ) models.TrafficResponse {
-	startMs := comparison.Window.BaselineStart.UnixMilli()
-	endMs := comparison.Window.CurrentEnd.UnixMilli()
+	startMs := comparison.Window.BaselineStartMs
+	endMs := comparison.Window.CurrentEndMs
 	grain := timebucket.DisplayGrain(endMs - startMs)
 
 	versions, buckets, series := timebucket.FillGapsKeyed(
@@ -443,53 +465,70 @@ func buildErrorChangesResponse(
 func buildDimensionDiffResponse(
 	comparison models.Context,
 	rows []models.RawDimensionDiffRow,
-) models.DimensionDiffResponse {
+) (models.DimensionDiffResponse, error) {
 	hasBaseline := comparison.BaselineVersion != nil
 	results := make([]models.DimensionDiff, len(rows))
 	for i, row := range rows {
-		current := redValues(row.CurrentRequests, row.CurrentErrors, row.CurrentQS)
+		current, err := redValues(row.CurrentRequests, row.CurrentErrors, row.CurrentQS, "deployments.diff.current")
+		if err != nil {
+			return models.DimensionDiffResponse{}, err
+		}
 		results[i] = models.DimensionDiff{Name: row.Name, Current: current}
 		if hasBaseline {
-			baseline := redValues(row.BaselineRequests, row.BaselineErrors, row.BaselineQS)
+			baseline, err := redValues(row.BaselineRequests, row.BaselineErrors, row.BaselineQS, "deployments.diff.baseline")
+			if err != nil {
+				return models.DimensionDiffResponse{}, err
+			}
 			results[i].Baseline = &baseline
 			results[i].RequestDelta = new(float64(current.Requests) - float64(baseline.Requests))
-			results[i].ErrorRateDelta = new(current.ErrorRate - baseline.ErrorRate)
-			results[i].P95DeltaMs = new(current.P95Ms - baseline.P95Ms)
+			results[i].ErrorRateDelta = diffPtr(current.ErrorRate, baseline.ErrorRate)
+			results[i].P95DeltaMs = diffPtr(current.P95Ms, baseline.P95Ms)
 		}
 	}
-	return models.DimensionDiffResponse{Context: comparison, Results: results}
+	return models.DimensionDiffResponse{Context: comparison, Results: results}, nil
 }
 
 // ---------------------------------------------------------------------------
 // Comparison metrics builder
 // ---------------------------------------------------------------------------
 
-func buildComparisonMetrics(row models.RawComparisonRow, hasBaseline bool) models.ComparisonMetrics {
-	currentLatency := quantiles(row.CurrentQS)
-	baselineLatency := quantiles(row.BaselineQS)
-	return models.ComparisonMetrics{
-		Requests:  compareMetric(float64(row.CurrentRequests), float64(row.BaselineRequests), hasBaseline),
-		Errors:    compareMetric(float64(row.CurrentErrors), float64(row.BaselineErrors), hasBaseline),
-		ErrorRate: compareMetric(metrics.Percentage(row.CurrentErrors, row.CurrentRequests), metrics.Percentage(row.BaselineErrors, row.BaselineRequests), hasBaseline),
-		P50Ms:     compareMetric(currentLatency[0], baselineLatency[0], hasBaseline),
-		P75Ms:     compareMetric(currentLatency[1], baselineLatency[1], hasBaseline),
-		P90Ms:     compareMetric(currentLatency[2], baselineLatency[2], hasBaseline),
-		P95Ms:     compareMetric(currentLatency[3], baselineLatency[3], hasBaseline),
-		P99Ms:     compareMetric(currentLatency[4], baselineLatency[4], hasBaseline),
+func buildComparisonMetrics(row models.RawComparisonRow, hasBaseline bool) (models.ComparisonMetrics, error) {
+	labels := [5]string{"p50Ms", "p75Ms", "p90Ms", "p95Ms", "p99Ms"}
+	var curLat, baseLat [5]*float64
+	for i, label := range labels {
+		var err error
+		if curLat[i], err = spanstats.FiniteQuantile(row.CurrentQS, i, row.CurrentRequests > 0, "deployments.compare.current."+label); err != nil {
+			return models.ComparisonMetrics{}, err
+		}
+		if hasBaseline {
+			if baseLat[i], err = spanstats.FiniteQuantile(row.BaselineQS, i, row.BaselineRequests > 0, "deployments.compare.baseline."+label); err != nil {
+				return models.ComparisonMetrics{}, err
+			}
+		}
 	}
+	curReqs, baseReqs := new(float64(row.CurrentRequests)), new(float64(row.BaselineRequests))
+	curErrs, baseErrs := new(float64(row.CurrentErrors)), new(float64(row.BaselineErrors))
+	return models.ComparisonMetrics{
+		Requests:  compareMetric(curReqs, baseReqs, hasBaseline),
+		Errors:    compareMetric(curErrs, baseErrs, hasBaseline),
+		ErrorRate: compareMetric(metrics.Percentage(row.CurrentErrors, row.CurrentRequests), metrics.Percentage(row.BaselineErrors, row.BaselineRequests), hasBaseline),
+		P50Ms:     compareMetric(curLat[0], baseLat[0], hasBaseline),
+		P75Ms:     compareMetric(curLat[1], baseLat[1], hasBaseline),
+		P90Ms:     compareMetric(curLat[2], baseLat[2], hasBaseline),
+		P95Ms:     compareMetric(curLat[3], baseLat[3], hasBaseline),
+		P99Ms:     compareMetric(curLat[4], baseLat[4], hasBaseline),
+	}, nil
 }
 
-func compareMetric(current, baseline float64, hasBaseline bool) models.MetricComparison {
-	out := models.MetricComparison{Current: httputil.SanitizeFloat(current)}
-	if !hasBaseline {
+func compareMetric(current, baseline *float64, hasBaseline bool) models.MetricComparison {
+	out := models.MetricComparison{Current: current}
+	if !hasBaseline || baseline == nil {
 		return out
 	}
-	baseline = httputil.SanitizeFloat(baseline)
-	delta := httputil.SanitizeFloat(out.Current - baseline)
-	out.Baseline = new(baseline)
-	out.Delta = new(delta)
-	if baseline != 0 {
-		out.DeltaPercent = new(httputil.SanitizeFloat(delta / baseline * 100))
+	out.Baseline = baseline
+	out.Delta = diffPtr(current, baseline)
+	if out.Delta != nil && *baseline != 0 {
+		out.DeltaPercent = new(*out.Delta / *baseline * 100)
 	}
 	return out
 }
@@ -498,28 +537,17 @@ func compareMetric(current, baseline float64, hasBaseline bool) models.MetricCom
 // Shared helpers
 // ---------------------------------------------------------------------------
 
-func redValues(requests, errors uint64, qs []float64) models.REDValues {
+func redValues(requests, errors uint64, qs []float64, label string) (models.REDValues, error) {
+	p95, err := spanstats.FiniteQuantile(qs, 0, requests > 0, label+".p95Ms")
+	if err != nil {
+		return models.REDValues{}, err
+	}
 	return models.REDValues{
 		Requests:  requests,
 		Errors:    errors,
 		ErrorRate: metrics.Percentage(errors, requests),
-		P95Ms:     p95From(qs),
-	}
-}
-
-// p95From reads p95 from a LatencyP95 projection; an empty input set yields
-// NaN, which reads as 0.
-func p95From(qs []float64) float64 {
-	return httputil.SanitizeFloat(spanstats.LatencyP95.At(qs, spanstats.P95))
-}
-
-// quantiles reads the p50/p75/p90/p95/p99 projection of ComparisonRow.
-func quantiles(qs []float64) [5]float64 {
-	var out [5]float64
-	for i := range out {
-		out[i] = spanstats.QuantileAt(qs, i)
-	}
-	return out
+		P95Ms:     p95,
+	}, nil
 }
 
 // sortByFirstSeen sorts deployment rows by FirstSeen ascending, breaking ties

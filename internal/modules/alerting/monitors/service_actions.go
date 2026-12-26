@@ -74,9 +74,9 @@ func (s *Service) Test(ctx context.Context, tenantID, id int64, queries query.Re
 
 type SeriesResponse struct {
 	Points            []query.Point `json:"points"`
-	AlertThreshold    *float64      `json:"alertThreshold,omitempty"`
-	WarnThreshold     *float64      `json:"warnThreshold,omitempty"`
-	RecoveryThreshold *float64      `json:"recoveryThreshold,omitempty"`
+	AlertThreshold    *float64      `json:"alertThreshold"`
+	WarnThreshold     *float64      `json:"warnThreshold"`
+	RecoveryThreshold *float64      `json:"recoveryThreshold"`
 }
 
 func (s *Service) Series(ctx context.Context, tenantID, id int64, queries query.Registry, windowMs int64) (SeriesResponse, error) {
@@ -129,15 +129,15 @@ func (s *Service) Activity(ctx context.Context, tenantID int64, sinceMs int64, l
 }
 
 type StatusTimelineResponse struct {
-	Bands     []StatusBand `json:"bands"`
-	StartedAt time.Time    `json:"startedAt"`
-	EndedAt   time.Time    `json:"endedAt"`
+	Bands       []StatusBand `json:"bands"`
+	StartedAtMs int64        `json:"startedAtMs"`
+	EndedAtMs   int64        `json:"endedAtMs"`
 }
 
 type StatusBand struct {
-	Status    string    `json:"status"`
-	StartedAt time.Time `json:"startedAt"`
-	EndedAt   time.Time `json:"endedAt"`
+	Status      string `json:"status"`
+	StartedAtMs int64  `json:"startedAtMs"`
+	EndedAtMs   int64  `json:"endedAtMs"`
 }
 
 // StatusTimeline folds the monitor's events over the trailing window into
@@ -158,9 +158,9 @@ func (s *Service) StatusTimeline(ctx context.Context, tenantID, id int64, window
 		return StatusTimelineResponse{}, err
 	}
 	return StatusTimelineResponse{
-		Bands:     buildBands(eventStatus(prevKind), rows, since, now),
-		StartedAt: since,
-		EndedAt:   now,
+		Bands:       buildBands(eventStatus(prevKind), rows, since, now),
+		StartedAtMs: since.UnixMilli(),
+		EndedAtMs:   now.UnixMilli(),
 	}, nil
 }
 
@@ -182,13 +182,13 @@ func buildBands(initial string, events []models.MonitorEventRow, start, end time
 			continue
 		}
 		if e.StartedAt.After(cursor) {
-			bands = append(bands, StatusBand{Status: current, StartedAt: cursor, EndedAt: e.StartedAt})
+			bands = append(bands, StatusBand{Status: current, StartedAtMs: cursor.UnixMilli(), EndedAtMs: e.StartedAt.UnixMilli()})
 		}
 		current = eventStatus(e.Kind)
 		cursor = e.StartedAt
 	}
 	if cursor.Before(end) {
-		bands = append(bands, StatusBand{Status: current, StartedAt: cursor, EndedAt: end})
+		bands = append(bands, StatusBand{Status: current, StartedAtMs: cursor.UnixMilli(), EndedAtMs: end.UnixMilli()})
 	}
 	return bands
 }

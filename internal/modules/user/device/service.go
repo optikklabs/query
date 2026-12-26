@@ -2,7 +2,6 @@ package device
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -63,11 +62,8 @@ func (s *Service) StartDeviceAuth(ctx context.Context, deviceName, clientIP stri
 func (s *Service) PollDeviceToken(ctx context.Context, deviceCode, clientIP string) (auth.CLISessionResponse, error) {
 	hash := token.HashSecret(deviceCode)
 	record, err := s.repo.FindDeviceCode(ctx, hash)
-	if errors.Is(err, sql.ErrNoRows) {
-		return auth.CLISessionResponse{}, ErrDeviceExpired
-	}
 	if err != nil {
-		return auth.CLISessionResponse{}, fmt.Errorf("failed to look up device code: %w", err)
+		return auth.CLISessionResponse{}, dbutil.NoRowsAs(fmt.Errorf("failed to look up device code: %w", err), ErrDeviceExpired)
 	}
 
 	now := time.Now().UTC()
@@ -81,17 +77,11 @@ func (s *Service) PollDeviceToken(ctx context.Context, deviceCode, clientIP stri
 	}
 
 	user, err := s.issuer.FindActiveUser(ctx, *record.UserID)
-	if errors.Is(err, sql.ErrNoRows) {
-		return auth.CLISessionResponse{}, errorcode.UnauthorizedError{Msg: "Approved user is no longer active"}
-	}
 	if err != nil {
-		return auth.CLISessionResponse{}, fmt.Errorf("failed to load approved user: %w", err)
+		return auth.CLISessionResponse{}, dbutil.NoRowsAs(fmt.Errorf("failed to load approved user: %w", err), errorcode.UnauthorizedError{Msg: "Approved user is no longer active"})
 	}
 	if err := s.repo.ConsumeDeviceCode(ctx, hash, now); err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return auth.CLISessionResponse{}, ErrDeviceExpired
-		}
-		return auth.CLISessionResponse{}, fmt.Errorf("failed to consume device code: %w", err)
+		return auth.CLISessionResponse{}, dbutil.NoRowsAs(fmt.Errorf("failed to consume device code: %w", err), ErrDeviceExpired)
 	}
 
 	var deviceName string
@@ -130,10 +120,10 @@ func (s *Service) LookupPendingDevice(ctx context.Context, userCode string) (Dev
 		return DeviceLookupResponse{}, err
 	}
 	return DeviceLookupResponse{
-		UserCode:   record.UserCode,
-		DeviceName: record.DeviceName,
-		ClientIP:   record.ClientIP,
-		ExpiresAt:  record.ExpiresAt,
+		UserCode:    record.UserCode,
+		DeviceName:  record.DeviceName,
+		ClientIP:    record.ClientIP,
+		ExpiresAtMs: record.ExpiresAt.UnixMilli(),
 	}, nil
 }
 
@@ -155,11 +145,8 @@ func (s *Service) decideDeviceCode(ctx context.Context, userCode string, userID 
 
 func (s *Service) lookupActionable(ctx context.Context, userCode string) (shared.DeviceCodeRecord, error) {
 	record, err := s.repo.FindDeviceCodeByUserCode(ctx, userCode)
-	if errors.Is(err, sql.ErrNoRows) {
-		return shared.DeviceCodeRecord{}, errorcode.ValidationError{Msg: "Unknown or expired code"}
-	}
 	if err != nil {
-		return shared.DeviceCodeRecord{}, fmt.Errorf("failed to look up device code: %w", err)
+		return shared.DeviceCodeRecord{}, dbutil.NoRowsAs(fmt.Errorf("failed to look up device code: %w", err), errorcode.ValidationError{Msg: "Unknown or expired code"})
 	}
 	if time.Now().UTC().After(record.ExpiresAt) || record.ConsumedAt != nil {
 		return shared.DeviceCodeRecord{}, errorcode.ValidationError{Msg: "This code has expired. Start a new login from the CLI."}

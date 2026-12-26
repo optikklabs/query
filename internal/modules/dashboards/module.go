@@ -19,14 +19,12 @@ func NewModule(sqlDB *sql.DB) *Module {
 func (m *Module) Name() string { return "dashboards" }
 
 func (m *Module) RegisterRoutes(v1 chi.Router) {
-	v1.Route("/dashboard-pages", func(r chi.Router) {
-		r.Get("/", m.handler.ListPages)
-		r.Post("/", m.handler.CreatePage)
-		r.Get("/{id}", m.handler.GetPage)
-		r.Put("/{id}", m.handler.UpdatePage)
-		r.Delete("/{id}", m.handler.DeletePage)
-		r.Post("/{id}/dashboards", m.handler.CreateWidget)
-		r.Put("/{id}/dashboards/{widgetId}", m.handler.UpdateWidget)
-		r.Delete("/{id}/dashboards/{widgetId}", m.handler.DeleteWidget)
-	})
+	v1.Get("/dashboard-pages", m.handler.ListPages)
+	v1.Post("/dashboard-pages", m.handler.CreatePage)
+	v1.Get("/dashboard-pages/{id}", m.handler.GetPage)
+	v1.Patch("/dashboard-pages/{id}", m.handler.UpdatePage)
+	v1.Delete("/dashboard-pages/{id}", m.handler.DeletePage)
+	v1.Post("/dashboard-pages/{id}/dashboards", m.handler.CreateWidget)
+	v1.Patch("/dashboard-pages/{id}/dashboards/{widgetId}", m.handler.UpdateWidget)
+	v1.Delete("/dashboard-pages/{id}/dashboards/{widgetId}", m.handler.DeleteWidget)
 }

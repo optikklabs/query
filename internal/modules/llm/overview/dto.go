@@ -5,14 +5,14 @@ import (
 )
 
 type ModelUsage struct {
-	Model        string  `json:"model"`
-	Vendor       string  `json:"vendor"`
-	Traces       uint64  `json:"traces"`
-	InputTokens  uint64  `json:"inputTokens"`
-	OutputTokens uint64  `json:"outputTokens"`
-	P50Ms        float64 `json:"p50Ms"`
-	P95Ms        float64 `json:"p95Ms"`
-	Cost         float64 `json:"cost"`
+	Model        string   `json:"model"`
+	Vendor       string   `json:"vendor"`
+	Traces       uint64   `json:"traces"`
+	InputTokens  uint64   `json:"inputTokens"`
+	OutputTokens uint64   `json:"outputTokens"`
+	P50Ms        *float64 `json:"p50Ms"`
+	P95Ms        *float64 `json:"p95Ms"`
+	Cost         float64  `json:"cost"`
 }
 
 type ModelsResponse struct {
@@ -36,26 +36,26 @@ type OverviewResponse struct {
 }
 
 type OverviewWindow struct {
-	LLMSpans     uint64  `json:"llmSpans"`
-	ToolSpans    uint64  `json:"toolSpans"`
-	TotalSpans   uint64  `json:"totalSpans"`
-	Traces       uint64  `json:"traces"`
-	InputTokens  uint64  `json:"inputTokens"`
-	OutputTokens uint64  `json:"outputTokens"`
-	ErrorRate    float64 `json:"errorRate"`
-	P50Ms        float64 `json:"p50Ms"`
-	P95Ms        float64 `json:"p95Ms"`
-	P99Ms        float64 `json:"p99Ms"`
-	Cost         float64 `json:"cost"`
+	LLMSpans     uint64   `json:"llmSpans"`
+	ToolSpans    uint64   `json:"toolSpans"`
+	TotalSpans   uint64   `json:"totalSpans"`
+	Traces       uint64   `json:"traces"`
+	InputTokens  uint64   `json:"inputTokens"`
+	OutputTokens uint64   `json:"outputTokens"`
+	ErrorRate    *float64 `json:"errorRate"`
+	P50Ms        *float64 `json:"p50Ms"`
+	P95Ms        *float64 `json:"p95Ms"`
+	P99Ms        *float64 `json:"p99Ms"`
+	Cost         float64  `json:"cost"`
 }
 
 type OverviewSeries struct {
-	Timestamps []int64   `json:"timestamps"`
-	LLMSpans   []uint64  `json:"llmSpans"`
-	ToolSpans  []uint64  `json:"toolSpans"`
-	ErrorRate  []float64 `json:"errorRate"`
-	P95Ms      []float64 `json:"p95Ms"`
-	Cost       []float64 `json:"cost"`
+	Timestamps []int64    `json:"timestamps"`
+	LLMSpans   []uint64   `json:"llmSpans"`
+	ToolSpans  []uint64   `json:"toolSpans"`
+	ErrorRate  []*float64 `json:"errorRate"`
+	P95Ms      []*float64 `json:"p95Ms"`
+	Cost       []float64  `json:"cost"`
 }
 
 type overviewWindowRow struct {
@@ -83,5 +83,4 @@ type overviewSeriesRow struct {
 type traceCountRow struct {
 	IsCurrent uint8  `ch:"is_current"`
 	Traces    uint64 `ch:"traces"`
-	Spans     uint64 `ch:"spans"`
 }

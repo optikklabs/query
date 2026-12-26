@@ -82,13 +82,13 @@ func (s *Service) CreateUser(ctx context.Context, req CreateUserRequest, tenantI
 
 func toUserResponse(user shared.UserRecord) UserResponse {
 	return UserResponse{
-		ID:        user.ID,
-		Email:     user.Email,
-		Name:      user.Name,
-		Active:    user.Active,
-		CreatedAt: user.CreatedAt,
-		TenantID:  user.TenantID,
-		Role:      user.Role,
+		ID:          user.ID,
+		Email:       user.Email,
+		Name:        user.Name,
+		Active:      user.Active,
+		CreatedAtMs: user.CreatedAt.UnixMilli(),
+		TenantID:    user.TenantID,
+		Role:        user.Role,
 	}
 }
 

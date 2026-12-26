@@ -3,8 +3,13 @@ package datasets
 import (
 	"net/http"
 
+	"github.com/optikklabs/query/internal/shared/contracts"
 	httputil "github.com/optikklabs/query/internal/shared/httputil"
 )
+
+type addItemsResponse struct {
+	Added int `json:"added"`
+}
 
 type Handler struct {
 	svc        *Service
@@ -26,7 +31,7 @@ func (h *Handler) RunExperiment(w http.ResponseWriter, r *http.Request) {
 	}
 	res, err := h.experiment.Run(r.Context(), httputil.Tenant(r).TenantID, id, req)
 	if err != nil {
-		httputil.RespondServiceError(w, r, err, "dataset request failed")
+		httputil.RespondServiceError(w, r, err, "Failed to run dataset experiment")
 		return
 	}
 	httputil.RespondAccepted(w, res)
@@ -35,10 +40,10 @@ func (h *Handler) RunExperiment(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	res, err := h.svc.List(r.Context(), httputil.Tenant(r).TenantID)
 	if err != nil {
-		httputil.RespondServiceError(w, r, err, "failed to list datasets")
+		httputil.RespondServiceError(w, r, err, "Failed to list datasets")
 		return
 	}
-	httputil.RespondOK(w, map[string]any{"items": res})
+	httputil.RespondOK(w, contracts.ItemsResponse[DatasetSummary]{Items: res})
 }
 
 func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
@@ -48,7 +53,7 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 	}
 	res, err := h.svc.Get(r.Context(), httputil.Tenant(r).TenantID, id)
 	if err != nil {
-		httputil.RespondServiceError(w, r, err, "dataset request failed")
+		httputil.RespondServiceError(w, r, err, "Failed to load dataset")
 		return
 	}
 	httputil.RespondOK(w, res)
@@ -62,7 +67,7 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 	tenant := httputil.Tenant(r)
 	res, err := h.svc.Create(r.Context(), tenant.TenantID, tenant.UserID, req)
 	if err != nil {
-		httputil.RespondServiceError(w, r, err, "dataset request failed")
+		httputil.RespondServiceError(w, r, err, "Failed to create dataset")
 		return
 	}
 	httputil.RespondOK(w, res)
@@ -74,10 +79,10 @@ func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := h.svc.Delete(r.Context(), httputil.Tenant(r).TenantID, id); err != nil {
-		httputil.RespondServiceError(w, r, err, "dataset request failed")
+		httputil.RespondServiceError(w, r, err, "Failed to delete dataset")
 		return
 	}
-	httputil.RespondOK(w, map[string]any{"deleted": id})
+	httputil.RespondOK(w, contracts.DeletedResponse[int64]{Deleted: id})
 }
 
 func (h *Handler) AddItems(w http.ResponseWriter, r *http.Request) {
@@ -91,8 +96,8 @@ func (h *Handler) AddItems(w http.ResponseWriter, r *http.Request) {
 	}
 	added, err := h.svc.AddItems(r.Context(), httputil.Tenant(r).TenantID, id, req)
 	if err != nil {
-		httputil.RespondServiceError(w, r, err, "dataset request failed")
+		httputil.RespondServiceError(w, r, err, "Failed to add dataset items")
 		return
 	}
-	httputil.RespondOK(w, map[string]any{"added": added})
+	httputil.RespondOK(w, addItemsResponse{Added: added})
 }

@@ -7,14 +7,14 @@ import (
 )
 
 type FleetTotals struct {
-	ServiceCount   int64   `json:"serviceCount"`
-	TotalSpanCount int64   `json:"totalSpanCount"`
-	TotalErrors    int64   `json:"totalErrors"`
-	TotalRPS       float64 `json:"totalRps"`
-	AvgErrorRate   float64 `json:"avgErrorRate"`
-	AvgP50Ms       float64 `json:"avgP50Ms"`
-	AvgP95Ms       float64 `json:"avgP95Ms"`
-	AvgP99Ms       float64 `json:"avgP99Ms"`
+	ServiceCount   int64    `json:"serviceCount"`
+	TotalSpanCount int64    `json:"totalSpanCount"`
+	TotalErrors    int64    `json:"totalErrors"`
+	TotalRPS       float64  `json:"totalRps"`
+	AvgErrorRate   *float64 `json:"avgErrorRate"`
+	AvgP50Ms       *float64 `json:"avgP50Ms"`
+	AvgP95Ms       *float64 `json:"avgP95Ms"`
+	AvgP99Ms       *float64 `json:"avgP99Ms"`
 }
 
 type FleetOverviewResponse struct {
@@ -23,12 +23,12 @@ type FleetOverviewResponse struct {
 }
 
 type ServiceREDMetric struct {
-	ServiceName  string  `json:"serviceName"`
-	RequestCount int64   `json:"requestCount"`
-	ErrorCount   int64   `json:"errorCount"`
-	P50Latency   float64 `json:"p50Latency"`
-	P95Latency   float64 `json:"p95Latency"`
-	P99Latency   float64 `json:"p99Latency"`
+	ServiceName  string   `json:"service"`
+	RequestCount int64    `json:"requestCount"`
+	ErrorCount   int64    `json:"errorCount"`
+	P50Latency   *float64 `json:"p50Latency"`
+	P95Latency   *float64 `json:"p95Latency"`
+	P99Latency   *float64 `json:"p99Latency"`
 	// Latest service.version and deployment.environment seen in the window;
 	// empty when the service does not report them.
 	Version     string `json:"version"`
@@ -38,11 +38,11 @@ type ServiceREDMetric struct {
 }
 
 type ServicePerformancePoint struct {
-	TimestampMs  int64   `json:"timestampMs"`
-	RPS          float64 `json:"rps"`
-	RequestCount uint64  `json:"requestCount"`
-	ErrorCount   uint64  `json:"errorCount"`
-	ErrorRate    float64 `json:"errorRate"`
+	TimestampMs  int64    `json:"timestampMs"`
+	RPS          float64  `json:"rps"`
+	RequestCount uint64   `json:"requestCount"`
+	ErrorCount   uint64   `json:"errorCount"`
+	ErrorRate    *float64 `json:"errorRate"`
 }
 
 type StatusTimeSeriesPoint struct {
@@ -54,10 +54,10 @@ type StatusTimeSeriesPoint struct {
 }
 
 type LatencyPercentilesPoint struct {
-	TimestampMs int64   `json:"timestampMs"`
-	P50Ms       float64 `json:"p50Ms"`
-	P95Ms       float64 `json:"p95Ms"`
-	P99Ms       float64 `json:"p99Ms"`
+	TimestampMs int64    `json:"timestampMs"`
+	P50Ms       *float64 `json:"p50Ms"`
+	P95Ms       *float64 `json:"p95Ms"`
+	P99Ms       *float64 `json:"p99Ms"`
 }
 
 // EndpointRateSeries is the columnar per-endpoint RED time series, carrying
@@ -80,7 +80,7 @@ type EndpointRateTotals struct {
 
 // Nil errorRate/p99Ms entries mean the endpoint had no traffic in that bucket.
 type EndpointRateEntry struct {
-	OperationName string     `json:"operationName"`
+	OperationName string     `json:"operation"`
 	RPS           []float64  `json:"rps"`
 	RequestCount  []uint64   `json:"requestCount"`
 	ErrorRate     []*float64 `json:"errorRate"`
@@ -88,18 +88,18 @@ type EndpointRateEntry struct {
 }
 
 type REDMetrics struct {
-	RPS        float64 `json:"rps"`
-	ErrorRate  float64 `json:"errorRate"`
-	ErrorCount int64   `json:"errorCount"`
-	TotalCount int64   `json:"totalCount"`
-	P50Ms      float64 `json:"p50Ms"`
-	P95Ms      float64 `json:"p95Ms"`
-	P99Ms      float64 `json:"p99Ms"`
+	RPS        float64  `json:"rps"`
+	ErrorRate  *float64 `json:"errorRate"`
+	ErrorCount int64    `json:"errorCount"`
+	TotalCount int64    `json:"totalCount"`
+	P50Ms      *float64 `json:"p50Ms"`
+	P95Ms      *float64 `json:"p95Ms"`
+	P99Ms      *float64 `json:"p99Ms"`
 }
 
 type TopEndpoint struct {
-	OperationName string `json:"operationName"`
-	ServiceName   string `json:"serviceName"`
+	OperationName string `json:"operation"`
+	ServiceName   string `json:"service"`
 	SpanKind      string `json:"spanKind"`
 	HTTPRoute     string `json:"httpRoute"`
 	HTTPMethod    string `json:"httpMethod"`
@@ -108,30 +108,30 @@ type TopEndpoint struct {
 }
 
 type TopDBQuery struct {
-	OperationName string `json:"operationName"`
-	ServiceName   string `json:"serviceName"`
+	OperationName string `json:"operation"`
+	ServiceName   string `json:"service"`
 	DBSystem      string `json:"dbSystem"`
 	REDMetrics
 }
 
 type OperationBaseline struct {
-	ServiceName   string  `json:"serviceName"`
-	OperationName string  `json:"operationName"`
-	P50Ms         float64 `json:"p50Ms"`
-	P95Ms         float64 `json:"p95Ms"`
-	P99Ms         float64 `json:"p99Ms"`
-	SpanCount     int64   `json:"spanCount"`
+	ServiceName   string   `json:"service"`
+	OperationName string   `json:"operation"`
+	P50Ms         *float64 `json:"p50Ms"`
+	P95Ms         *float64 `json:"p95Ms"`
+	P99Ms         *float64 `json:"p99Ms"`
+	SpanCount     int64    `json:"spanCount"`
 }
 
 type ServiceSummaryResponse struct {
-	ServiceName  string  `json:"serviceName"`
-	RequestCount int64   `json:"requestCount"`
-	ErrorCount   int64   `json:"errorCount"`
-	RPS          float64 `json:"rps"`
-	ErrorRate    float64 `json:"errorRate"`
-	P50Ms        float64 `json:"p50Ms"`
-	P95Ms        float64 `json:"p95Ms"`
-	P99Ms        float64 `json:"p99Ms"`
+	ServiceName  string   `json:"service"`
+	RequestCount int64    `json:"requestCount"`
+	ErrorCount   int64    `json:"errorCount"`
+	RPS          float64  `json:"rps"`
+	ErrorRate    *float64 `json:"errorRate"`
+	P50Ms        *float64 `json:"p50Ms"`
+	P95Ms        *float64 `json:"p95Ms"`
+	P99Ms        *float64 `json:"p99Ms"`
 	// Utilization percentages; null when nothing reported the metric.
 	CPUUtilization    *float64 `json:"cpuUtilization"`
 	MemoryUtilization *float64 `json:"memoryUtilization"`
@@ -153,7 +153,7 @@ type RequestRateSeries struct {
 }
 
 type RequestRateEntry struct {
-	ServiceName string    `json:"serviceName"`
+	ServiceName string    `json:"service"`
 	RPS         []float64 `json:"rps"`
 }
 

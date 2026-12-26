@@ -22,19 +22,17 @@ func NewModule(sqlDB *sql.DB, chConn clickhouse.Conn) *Module {
 func (m *Module) Name() string { return "alerting.monitors" }
 
 func (m *Module) RegisterRoutes(v1 chi.Router) {
-	v1.Route("/monitors", func(r chi.Router) {
-		r.Get("/", m.handler.List)
-		r.Post("/", m.handler.Create)
-		r.Get("/activity", m.handler.Activity)
-		r.Get("/{id}", m.handler.Get)
-		r.Put("/{id}", m.handler.Update)
-		r.Delete("/{id}", m.handler.Delete)
-		r.Post("/{id}/ack", m.handler.Ack)
-		r.Post("/{id}/mute", m.handler.Mute)
-		r.Post("/{id}/unmute", m.handler.Unmute)
-		r.Post("/{id}/test", m.handler.Test)
-		r.Get("/{id}/events", m.handler.Events)
-		r.Get("/{id}/series", m.handler.Series)
-		r.Get("/{id}/status-timeline", m.handler.StatusTimeline)
-	})
+	v1.Get("/monitors", m.handler.List)
+	v1.Post("/monitors", m.handler.Create)
+	v1.Get("/monitors/activity", m.handler.Activity)
+	v1.Get("/monitors/{id}", m.handler.Get)
+	v1.Patch("/monitors/{id}", m.handler.Update)
+	v1.Delete("/monitors/{id}", m.handler.Delete)
+	v1.Post("/monitors/{id}/ack", m.handler.Ack)
+	v1.Post("/monitors/{id}/mute", m.handler.Mute)
+	v1.Post("/monitors/{id}/unmute", m.handler.Unmute)
+	v1.Post("/monitors/{id}/test", m.handler.Test)
+	v1.Get("/monitors/{id}/events", m.handler.Events)
+	v1.Get("/monitors/{id}/series", m.handler.Series)
+	v1.Get("/monitors/{id}/status-timeline", m.handler.StatusTimeline)
 }

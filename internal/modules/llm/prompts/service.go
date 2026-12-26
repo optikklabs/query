@@ -143,6 +143,10 @@ func (s *Service) SetVersionStatus(ctx context.Context, tenantID int64, name str
 	return s.Get(ctx, tenantID, name)
 }
 
+func (s *Service) Delete(ctx context.Context, tenantID int64, name string) error {
+	return dbutil.NoRowsAs(s.repo.DeletePrompt(ctx, tenantID, name), ErrNotFound)
+}
+
 func toSummary(row promptRow) PromptSummary {
 	return PromptSummary{
 		ID:          row.ID,
@@ -150,17 +154,17 @@ func toSummary(row promptRow) PromptSummary {
 		Type:        row.Type,
 		Description: row.Description.String,
 		Tags:        nullable.OrEmpty(row.Tags),
-		UpdatedAt:   cmp.Or(row.UpdatedAt.Time, row.CreatedAt),
+		UpdatedAtMs: cmp.Or(row.UpdatedAt.Time, row.CreatedAt).UnixMilli(),
 	}
 }
 
 func toVersion(v versionRow) PromptVersion {
 	return PromptVersion{
-		Version:   v.Version,
-		Template:  json.RawMessage(v.TemplateJSON),
-		Variables: nullable.OrEmpty(v.Variables),
-		Notes:     v.Notes.String,
-		Status:    v.Status,
-		CreatedAt: v.CreatedAt,
+		Version:     v.Version,
+		Template:    json.RawMessage(v.TemplateJSON),
+		Variables:   nullable.OrEmpty(v.Variables),
+		Notes:       v.Notes.String,
+		Status:      v.Status,
+		CreatedAtMs: v.CreatedAt.UnixMilli(),
 	}
 }

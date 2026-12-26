@@ -1,7 +1,10 @@
 package shared
 
 import (
+	"encoding/json"
 	"time"
+
+	"github.com/optikklabs/query/internal/shared/nullable"
 )
 
 const (
@@ -52,12 +55,30 @@ type RefreshTokenRecord struct {
 }
 
 type CLISessionSummary struct {
-	FamilyID   string     `db:"family_id" json:"familyId"`
-	DeviceName *string    `db:"device_name" json:"deviceName,omitempty"`
-	LastIP     *string    `db:"last_ip" json:"lastIp,omitempty"`
-	LastUsedAt *time.Time `db:"last_used_at" json:"lastUsedAt,omitempty"`
-	ExpiresAt  time.Time  `db:"expires_at" json:"expiresAt"`
-	CreatedAt  time.Time  `db:"created_at" json:"createdAt"`
+	FamilyID   string     `db:"family_id"`
+	DeviceName *string    `db:"device_name"`
+	LastIP     *string    `db:"last_ip"`
+	LastUsedAt *time.Time `db:"last_used_at"`
+	ExpiresAt  time.Time  `db:"expires_at"`
+	CreatedAt  time.Time  `db:"created_at"`
+}
+
+func (s CLISessionSummary) MarshalJSON() ([]byte, error) {
+	return json.Marshal(struct {
+		FamilyID     string  `json:"familyId"`
+		DeviceName   *string `json:"deviceName"`
+		LastIP       *string `json:"lastIp"`
+		LastUsedAtMs *int64  `json:"lastUsedAtMs"`
+		ExpiresAtMs  int64   `json:"expiresAtMs"`
+		CreatedAtMs  int64   `json:"createdAtMs"`
+	}{
+		FamilyID:     s.FamilyID,
+		DeviceName:   s.DeviceName,
+		LastIP:       s.LastIP,
+		LastUsedAtMs: nullable.TimePtrMs(s.LastUsedAt),
+		ExpiresAtMs:  s.ExpiresAt.UnixMilli(),
+		CreatedAtMs:  s.CreatedAt.UnixMilli(),
+	})
 }
 
 type DeviceCodeRecord struct {

@@ -42,12 +42,12 @@ type SignalTotals struct {
 }
 
 type TypeShare struct {
-	Type     string  `json:"type"`
-	Label    string  `json:"label"`
-	Records  uint64  `json:"records"`
-	Pct      float64 `json:"pct"`
-	Bytes    uint64  `json:"bytes"`
-	BytesPct float64 `json:"bytesPct"`
+	Type     string   `json:"type"`
+	Label    string   `json:"label"`
+	Records  uint64   `json:"records"`
+	Pct      *float64 `json:"pct"`
+	Bytes    uint64   `json:"bytes"`
+	BytesPct *float64 `json:"bytesPct"`
 }
 
 type PeakDay struct {
@@ -72,8 +72,8 @@ type SummaryResponse struct {
 	DaysInMonth            int          `json:"daysInMonth"`
 	CommitmentRecords      uint64       `json:"commitmentRecords"`
 	CommitmentBytes        uint64       `json:"commitmentBytes"`
-	CommitmentUsedPct      float64      `json:"commitmentUsedPct"`
-	CommitmentUsedBytesPct float64      `json:"commitmentUsedBytesPct"`
+	CommitmentUsedPct      *float64     `json:"commitmentUsedPct"`
+	CommitmentUsedBytesPct *float64     `json:"commitmentUsedBytesPct"`
 	ByType                 []TypeShare  `json:"byType"`
 }
 
@@ -98,9 +98,9 @@ type ServiceRow struct {
 	Timeseries uint64   `json:"timeseries"`
 	Total      uint64   `json:"total"`
 	Bytes      uint64   `json:"bytes"`
-	Pct        float64  `json:"pct"`
-	BytesPct   float64  `json:"bytesPct"`
-	DeltaPct   float64  `json:"deltaPct"`
+	Pct        *float64 `json:"pct"`
+	BytesPct   *float64 `json:"bytesPct"`
+	DeltaPct   *float64 `json:"deltaPct"`
 	Spark      []uint64 `json:"spark"`
 	ByteSpark  []uint64 `json:"byteSpark"`
 }
@@ -108,8 +108,8 @@ type ServiceRow struct {
 type ServicesResponse struct {
 	Services         []ServiceRow `json:"services"`
 	TotalServices    int          `json:"totalServices"`
-	TopSharePct      float64      `json:"topSharePct"`
-	TopShareBytesPct float64      `json:"topShareBytesPct"`
+	TopSharePct      *float64     `json:"topSharePct"`
+	TopShareBytesPct *float64     `json:"topShareBytesPct"`
 }
 
 type OverviewResponse struct {

@@ -4,15 +4,21 @@ import (
 	"context"
 
 	"github.com/optikklabs/query/internal/modules/saturation/database/models"
+	"github.com/optikklabs/query/internal/shared/spanstats"
 	"github.com/optikklabs/query/internal/shared/timebucket"
 )
 
-func percentilePair(qs []float64) (*float64, *float64) {
-	if len(qs) < 2 {
-		return nil, nil
+func percentilePair(qs []float64, callCount uint64, label string) (*float64, *float64, error) {
+	hasData := callCount > 0
+	p95, err := spanstats.FiniteQuantile(qs, 0, hasData, label+".p95Ms")
+	if err != nil {
+		return nil, nil, err
 	}
-	p95, p99 := qs[0], qs[1]
-	return &p95, &p99
+	p99, err := spanstats.FiniteQuantile(qs, 1, hasData, label+".p99Ms")
+	if err != nil {
+		return nil, nil, err
+	}
+	return p95, p99, nil
 }
 
 func (s *Service) GetQueryPerformanceCatalogue(
@@ -29,7 +35,10 @@ func (s *Service) GetQueryPerformanceCatalogue(
 		Queries:     []models.QueryPerformanceOption{},
 	}
 	for _, row := range collectionRows {
-		p95, p99 := percentilePair(row.QS)
+		p95, p99, err := percentilePair(row.QS, row.CallCount, "database.catalogue.collection")
+		if err != nil {
+			return models.QueryPerformanceCatalogue{}, err
+		}
 		response.Collections = append(response.Collections, models.QueryPerformanceCollection{
 			Name:       row.Name,
 			QueryCount: int64(row.QueryCount),
@@ -39,7 +48,10 @@ func (s *Service) GetQueryPerformanceCatalogue(
 		})
 	}
 	for _, row := range queryRows {
-		p95, p99 := percentilePair(row.QS)
+		p95, p99, err := percentilePair(row.QS, row.CallCount, "database.catalogue.query")
+		if err != nil {
+			return models.QueryPerformanceCatalogue{}, err
+		}
 		response.Queries = append(response.Queries, models.QueryPerformanceOption{
 			QueryHash:      row.QueryHash,
 			QueryLabel:     row.QueryLabel,
@@ -94,14 +106,26 @@ func (s *Service) GetQueryPerformanceSeries(
 	}
 	for _, row := range points {
 		index, ok := indexByHash[row.QueryHash]
-		if !ok || len(row.QS) < 3 {
+		if !ok {
 			continue
+		}
+		p50, err := spanstats.FiniteQuantile(row.QS, 0, true, "database.series.p50Ms")
+		if err != nil {
+			return models.QueryPerformanceResponse{}, err
+		}
+		p95, err := spanstats.FiniteQuantile(row.QS, 1, true, "database.series.p95Ms")
+		if err != nil {
+			return models.QueryPerformanceResponse{}, err
+		}
+		p99, err := spanstats.FiniteQuantile(row.QS, 2, true, "database.series.p99Ms")
+		if err != nil {
+			return models.QueryPerformanceResponse{}, err
 		}
 		response.Series[index].Points = append(response.Series[index].Points, models.QueryPerformancePoint{
 			TimeBucketMs: row.BucketAt.UnixMilli(),
-			P50Ms:        row.QS[0],
-			P95Ms:        row.QS[1],
-			P99Ms:        row.QS[2],
+			P50Ms:        p50,
+			P95Ms:        p95,
+			P99Ms:        p99,
 			OpsPerSec:    row.OpsPerSec,
 		})
 	}

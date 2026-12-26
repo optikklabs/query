@@ -32,5 +32,5 @@ type ListQuery struct {
 	Muted    *bool
 	Search   string
 	Limit    int
-	Offset   int
+	Cursor   string
 }

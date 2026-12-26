@@ -12,11 +12,14 @@ func TestBuildEndpointRateSeries(t *testing.T) {
 	start := time.Now().UTC().Truncate(time.Minute)
 	f := filter.Filters{StartMs: start.UnixMilli(), EndMs: start.Add(2 * time.Minute).UnixMilli()}
 	rows := []models.EndpointRateRow{
-		{BucketAt: start, OperationName: "smaller", RequestCount: 10, ErrorCount: 1},
-		{BucketAt: start, OperationName: "busiest", RequestCount: 20, ErrorCount: 2},
+		{BucketAt: start, OperationName: "smaller", RequestCount: 10, ErrorCount: 1, QS: []float64{12}},
+		{BucketAt: start, OperationName: "busiest", RequestCount: 20, ErrorCount: 2, QS: []float64{25}},
 	}
 
-	got := buildEndpointRateSeries(rows, f, 1)
+	got, err := buildEndpointRateSeries(rows, f, 1)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
 	if len(got.Series) != 1 || got.Series[0].OperationName != "busiest" {
 		t.Fatalf("top series = %#v, want busiest only", got.Series)
 	}
@@ -28,6 +31,17 @@ func TestBuildEndpointRateSeries(t *testing.T) {
 	}
 	if got.Series[0].ErrorRate[1] != nil || got.Totals.ErrorRate[1] != nil {
 		t.Fatal("empty buckets must preserve null rates")
+	}
+}
+
+func TestBuildEndpointRateSeries_RejectsMissingQuantile(t *testing.T) {
+	start := time.Now().UTC().Truncate(time.Minute)
+	f := filter.Filters{StartMs: start.UnixMilli(), EndMs: start.Add(2 * time.Minute).UnixMilli()}
+	rows := []models.EndpointRateRow{
+		{BucketAt: start, OperationName: "op", RequestCount: 5, ErrorCount: 0, QS: nil},
+	}
+	if _, err := buildEndpointRateSeries(rows, f, 1); err == nil {
+		t.Fatal("expected error for missing quantile slice when requestCount > 0")
 	}
 }
 

@@ -7,12 +7,12 @@ import (
 )
 
 type DatasetSummary struct {
-	ID          int64     `json:"id"`
-	Name        string    `json:"name"`
-	Description string    `json:"description,omitempty"`
-	ItemCount   int       `json:"itemCount"`
-	RunCount    int       `json:"runCount"`
-	UpdatedAt   time.Time `json:"updatedAt"`
+	ID          int64  `json:"id"`
+	Name        string `json:"name"`
+	Description string `json:"description,omitempty"`
+	ItemCount   int    `json:"itemCount"`
+	RunCount    int    `json:"runCount"`
+	UpdatedAtMs int64  `json:"updatedAtMs"`
 }
 
 type DatasetDetail struct {
@@ -26,22 +26,22 @@ type DatasetItem struct {
 	Input          json.RawMessage `json:"input"`
 	ExpectedOutput json.RawMessage `json:"expectedOutput,omitempty"`
 	Metadata       json.RawMessage `json:"metadata,omitempty"`
-	CreatedAt      time.Time       `json:"createdAt"`
+	CreatedAtMs    int64           `json:"createdAtMs"`
 }
 
 type RunSummary struct {
-	ID           int64           `json:"id"`
-	Name         string          `json:"name"`
-	Provider     string          `json:"provider"`
-	Model        string          `json:"model"`
-	Status       string          `json:"status"`
-	ItemCount    int             `json:"itemCount"`
-	AvgScores    json.RawMessage `json:"avgScores"`
-	TotalCostUsd float64         `json:"totalCostUsd"`
-	AvgLatencyMs float64         `json:"avgLatencyMs"`
-	Error        string          `json:"error,omitempty"`
-	CreatedAt    time.Time       `json:"createdAt"`
-	CompletedAt  *time.Time      `json:"completedAt,omitempty"`
+	ID            int64           `json:"id"`
+	Name          string          `json:"name"`
+	Provider      string          `json:"provider"`
+	Model         string          `json:"model"`
+	Status        string          `json:"status"`
+	ItemCount     int             `json:"itemCount"`
+	AvgScores     json.RawMessage `json:"avgScores"`
+	TotalCostUsd  float64         `json:"totalCostUsd"`
+	AvgLatencyMs  float64         `json:"avgLatencyMs"`
+	Error         string          `json:"error,omitempty"`
+	CreatedAtMs   int64           `json:"createdAtMs"`
+	CompletedAtMs *int64          `json:"completedAtMs"`
 }
 
 type RunDetail struct {

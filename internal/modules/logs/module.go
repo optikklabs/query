@@ -27,6 +27,6 @@ func (m *Module) RegisterRoutes(group chi.Router) {
 	group.Post("/logs/facets", h.Facets)
 	group.Post("/logs/summary", h.Summary)
 	group.Post("/logs/trend", h.Trend)
-	group.Get("/logs/trace/{traceID}", h.GetByTrace)
+	group.Get("/logs/trace/{traceId}", h.GetByTrace)
 	group.Get("/logs/{id}", h.GetByID)
 }

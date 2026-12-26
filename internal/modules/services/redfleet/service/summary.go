@@ -7,7 +7,6 @@ import (
 
 	"github.com/optikklabs/query/internal/modules/services/redfleet/filter"
 	"github.com/optikklabs/query/internal/modules/services/redfleet/models"
-	"github.com/optikklabs/query/internal/shared/httputil"
 	"github.com/optikklabs/query/internal/shared/infraconsts"
 	"github.com/optikklabs/query/internal/shared/metrics"
 	"github.com/optikklabs/query/internal/shared/timebucket"
@@ -54,14 +53,26 @@ func (s *Service) GetServiceSummary(ctx context.Context, f filter.Filters) (mode
 	resp := models.ServiceSummaryResponse{ServiceName: serviceName}
 	resp.CPUUtilization, resp.MemoryUtilization, resp.DiskUtilization = extractSaturationAverages(sats)
 	if len(redRows) > 0 {
+		durationSec, err := windowSeconds(f)
+		if err != nil {
+			return models.ServiceSummaryResponse{}, err
+		}
 		row := redRows[0]
 		resp.RequestCount = int64(row.TotalCount)
 		resp.ErrorCount = int64(row.ErrorCount)
-		resp.RPS = httputil.SanitizeFloat(float64(resp.RequestCount) / windowSeconds(f))
-		resp.ErrorRate = httputil.SanitizeFloat(metrics.Percentage(resp.ErrorCount, resp.RequestCount))
-		resp.P50Ms = httputil.SanitizeFloat(row.P50Ms)
-		resp.P95Ms = httputil.SanitizeFloat(row.P95Ms)
-		resp.P99Ms = httputil.SanitizeFloat(row.P99Ms)
+		resp.RPS = float64(resp.RequestCount) / durationSec
+		resp.ErrorRate = metrics.Percentage(resp.ErrorCount, resp.RequestCount)
+		if resp.RequestCount > 0 {
+			if resp.P50Ms, err = finitePtr(row.P50Ms, "redfleet.summary.p50"); err != nil {
+				return models.ServiceSummaryResponse{}, err
+			}
+			if resp.P95Ms, err = finitePtr(row.P95Ms, "redfleet.summary.p95"); err != nil {
+				return models.ServiceSummaryResponse{}, err
+			}
+			if resp.P99Ms, err = finitePtr(row.P99Ms, "redfleet.summary.p99"); err != nil {
+				return models.ServiceSummaryResponse{}, err
+			}
+		}
 	}
 	return resp, nil
 }

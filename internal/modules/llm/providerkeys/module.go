@@ -15,9 +15,7 @@ func NewModule(svc *Service) *Module {
 func (m *Module) Name() string { return "llm.providerkeys" }
 
 func (m *Module) RegisterRoutes(v1 chi.Router) {
-	v1.Route("/llm/provider-keys", func(r chi.Router) {
-		r.Get("/", m.handler.List)
-		r.Post("/", m.handler.Create)
-		r.Delete("/{id}", m.handler.Delete)
-	})
+	v1.Get("/llm/provider-keys", m.handler.List)
+	v1.Post("/llm/provider-keys", m.handler.Create)
+	v1.Delete("/llm/provider-keys/{id}", m.handler.Delete)
 }

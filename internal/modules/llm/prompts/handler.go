@@ -6,6 +6,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/optikklabs/query/internal/shared/contracts"
 	"github.com/optikklabs/query/internal/shared/errorcode"
 	httputil "github.com/optikklabs/query/internal/shared/httputil"
 )
@@ -19,16 +20,16 @@ func NewHandler(svc *Service) *Handler { return &Handler{svc: svc} }
 func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	res, err := h.svc.List(r.Context(), httputil.Tenant(r).TenantID)
 	if err != nil {
-		httputil.RespondServiceError(w, r, err, "failed to list prompts")
+		httputil.RespondServiceError(w, r, err, "Failed to list prompts")
 		return
 	}
-	httputil.RespondOK(w, map[string]any{"items": res})
+	httputil.RespondOK(w, contracts.ItemsResponse[PromptSummary]{Items: res})
 }
 
 func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 	res, err := h.svc.Get(r.Context(), httputil.Tenant(r).TenantID, chi.URLParam(r, "name"))
 	if err != nil {
-		httputil.RespondServiceError(w, r, err, "prompt request failed")
+		httputil.RespondServiceError(w, r, err, "Failed to load prompt")
 		return
 	}
 	httputil.RespondOK(w, res)
@@ -42,7 +43,7 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 	tenant := httputil.Tenant(r)
 	res, err := h.svc.Create(r.Context(), tenant.TenantID, tenant.UserID, req)
 	if err != nil {
-		httputil.RespondServiceError(w, r, err, "prompt request failed")
+		httputil.RespondServiceError(w, r, err, "Failed to create prompt")
 		return
 	}
 	httputil.RespondOK(w, res)
@@ -56,7 +57,7 @@ func (h *Handler) CreateVersion(w http.ResponseWriter, r *http.Request) {
 	tenant := httputil.Tenant(r)
 	res, err := h.svc.AddVersion(r.Context(), tenant.TenantID, tenant.UserID, chi.URLParam(r, "name"), req)
 	if err != nil {
-		httputil.RespondServiceError(w, r, err, "prompt request failed")
+		httputil.RespondServiceError(w, r, err, "Failed to create prompt version")
 		return
 	}
 	httputil.RespondOK(w, res)
@@ -74,8 +75,17 @@ func (h *Handler) UpdateVersion(w http.ResponseWriter, r *http.Request) {
 	}
 	res, err := h.svc.SetVersionStatus(r.Context(), httputil.Tenant(r).TenantID, chi.URLParam(r, "name"), version, req)
 	if err != nil {
-		httputil.RespondServiceError(w, r, err, "prompt request failed")
+		httputil.RespondServiceError(w, r, err, "Failed to update prompt version")
 		return
 	}
 	httputil.RespondOK(w, res)
+}
+
+func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
+	name := chi.URLParam(r, "name")
+	if err := h.svc.Delete(r.Context(), httputil.Tenant(r).TenantID, name); err != nil {
+		httputil.RespondServiceError(w, r, err, "Failed to delete prompt")
+		return
+	}
+	httputil.RespondOK(w, contracts.DeletedResponse[string]{Deleted: name})
 }

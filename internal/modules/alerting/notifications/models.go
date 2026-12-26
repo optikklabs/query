@@ -3,44 +3,43 @@ package notifications
 import (
 	"encoding/json"
 	"strings"
-	"time"
 
 	models "github.com/optikklabs/query/internal/modules/alerting/shared/models"
 	"github.com/optikklabs/query/internal/shared/nullable"
 )
 
 type ChannelResponse struct {
-	ID             int64           `json:"id"`
-	Type           string          `json:"type"`
-	Name           string          `json:"name"`
-	Config         json.RawMessage `json:"config"`
-	Status         string          `json:"status"`
-	UsedByCount    int             `json:"usedByCount"`
-	LastUsedAt     *time.Time      `json:"lastUsedAt,omitempty"`
-	LastDeliveryAt *time.Time      `json:"lastDeliveryAt,omitempty"`
-	LastErrorText  string          `json:"lastErrorText,omitempty"`
-	CreatedAt      time.Time       `json:"createdAt"`
+	ID               int64           `json:"id"`
+	Type             string          `json:"type"`
+	Name             string          `json:"name"`
+	Config           json.RawMessage `json:"config"`
+	Status           string          `json:"status"`
+	UsedByCount      int             `json:"usedByCount"`
+	LastUsedAtMs     *int64          `json:"lastUsedAtMs"`
+	LastDeliveryAtMs *int64          `json:"lastDeliveryAtMs"`
+	LastErrorText    string          `json:"lastErrorText,omitempty"`
+	CreatedAtMs      int64           `json:"createdAtMs"`
 }
 
 type PolicyResponse struct {
-	ID         int64           `json:"id"`
-	Name       string          `json:"name"`
-	MatchDSL   string          `json:"matchDsl"`
-	Actions    json.RawMessage `json:"actions"`
-	Hits30d    int             `json:"hits30d"`
-	LastUsedAt *time.Time      `json:"lastUsedAt,omitempty"`
-	Enabled    bool            `json:"enabled"`
-	Position   int             `json:"position"`
-	CreatedAt  time.Time       `json:"createdAt"`
+	ID           int64           `json:"id"`
+	Name         string          `json:"name"`
+	MatchDSL     string          `json:"matchDsl"`
+	Actions      json.RawMessage `json:"actions"`
+	Hits30d      int             `json:"hits30d"`
+	LastUsedAtMs *int64          `json:"lastUsedAtMs"`
+	Enabled      bool            `json:"enabled"`
+	Position     int             `json:"position"`
+	CreatedAtMs  int64           `json:"createdAtMs"`
 }
 
 type TemplateResponse struct {
-	ID          int64     `json:"id"`
-	Name        string    `json:"name"`
-	Description string    `json:"description,omitempty"`
-	Body        string    `json:"body"`
-	UsedCount   int       `json:"usedCount"`
-	CreatedAt   time.Time `json:"createdAt"`
+	ID          int64  `json:"id"`
+	Name        string `json:"name"`
+	Description string `json:"description,omitempty"`
+	Body        string `json:"body"`
+	UsedCount   int    `json:"usedCount"`
+	CreatedAtMs int64  `json:"createdAtMs"`
 }
 
 type IntegrationCatalogEntry struct {
@@ -54,16 +53,16 @@ type IntegrationCatalogEntry struct {
 
 func toChannelResponse(row models.ChannelRow, usedBy int) ChannelResponse {
 	return ChannelResponse{
-		ID:             row.ID,
-		Type:           row.Type,
-		Name:           row.Name,
-		Config:         publicChannelConfig(row),
-		Status:         row.Status,
-		UsedByCount:    usedBy,
-		LastUsedAt:     nullable.Ptr(row.LastUsedAt.Time, row.LastUsedAt.Valid),
-		LastDeliveryAt: nullable.Ptr(row.LastDeliveryAt.Time, row.LastDeliveryAt.Valid),
-		LastErrorText:  row.LastErrorText.String,
-		CreatedAt:      row.CreatedAt,
+		ID:               row.ID,
+		Type:             row.Type,
+		Name:             row.Name,
+		Config:           publicChannelConfig(row),
+		Status:           row.Status,
+		UsedByCount:      usedBy,
+		LastUsedAtMs:     nullable.UnixMsPtr(row.LastUsedAt.Time, row.LastUsedAt.Valid),
+		LastDeliveryAtMs: nullable.UnixMsPtr(row.LastDeliveryAt.Time, row.LastDeliveryAt.Valid),
+		LastErrorText:    row.LastErrorText.String,
+		CreatedAtMs:      row.CreatedAt.UnixMilli(),
 	}
 }
 
@@ -81,15 +80,15 @@ func publicChannelConfig(row models.ChannelRow) json.RawMessage {
 
 func toPolicyResponse(row models.PolicyRow) PolicyResponse {
 	return PolicyResponse{
-		ID:         row.ID,
-		Name:       row.Name,
-		MatchDSL:   row.MatchDSL,
-		Actions:    row.ActionsJSON,
-		Hits30d:    row.Hits30d,
-		LastUsedAt: nullable.Ptr(row.LastUsedAt.Time, row.LastUsedAt.Valid),
-		Enabled:    row.Enabled,
-		Position:   row.Position,
-		CreatedAt:  row.CreatedAt,
+		ID:           row.ID,
+		Name:         row.Name,
+		MatchDSL:     row.MatchDSL,
+		Actions:      row.ActionsJSON,
+		Hits30d:      row.Hits30d,
+		LastUsedAtMs: nullable.UnixMsPtr(row.LastUsedAt.Time, row.LastUsedAt.Valid),
+		Enabled:      row.Enabled,
+		Position:     row.Position,
+		CreatedAtMs:  row.CreatedAt.UnixMilli(),
 	}
 }
 
@@ -100,6 +99,6 @@ func toTemplateResponse(row models.TemplateRow) TemplateResponse {
 		Description: row.Description.String,
 		Body:        row.Body,
 		UsedCount:   row.UsedCount,
-		CreatedAt:   row.CreatedAt,
+		CreatedAtMs: row.CreatedAt.UnixMilli(),
 	}
 }

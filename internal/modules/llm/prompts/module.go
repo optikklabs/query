@@ -17,11 +17,10 @@ func NewModule(sqlDB *sql.DB) *Module {
 func (m *Module) Name() string { return "llm.prompts" }
 
 func (m *Module) RegisterRoutes(v1 chi.Router) {
-	v1.Route("/llm/prompts", func(r chi.Router) {
-		r.Get("/", m.handler.List)
-		r.Post("/", m.handler.Create)
-		r.Get("/{name}", m.handler.Get)
-		r.Post("/{name}/versions", m.handler.CreateVersion)
-		r.Patch("/{name}/versions/{version}", m.handler.UpdateVersion)
-	})
+	v1.Get("/llm/prompts", m.handler.List)
+	v1.Post("/llm/prompts", m.handler.Create)
+	v1.Get("/llm/prompts/{name}", m.handler.Get)
+	v1.Delete("/llm/prompts/{name}", m.handler.Delete)
+	v1.Post("/llm/prompts/{name}/versions", m.handler.CreateVersion)
+	v1.Patch("/llm/prompts/{name}/versions/{version}", m.handler.UpdateVersion)
 }

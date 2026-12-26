@@ -10,7 +10,6 @@ import (
 	"github.com/optikklabs/query/internal/modules/services/redfleet/filter"
 	"github.com/optikklabs/query/internal/modules/services/redfleet/models"
 	"github.com/optikklabs/query/internal/modules/services/redfleet/repository"
-	"github.com/optikklabs/query/internal/shared/httputil"
 	"github.com/optikklabs/query/internal/shared/metrics"
 	"github.com/optikklabs/query/internal/shared/spanstats"
 	"github.com/optikklabs/query/internal/shared/timebucket"
@@ -29,9 +28,16 @@ func (s *Service) GetFleetOverview(ctx context.Context, f filter.Filters) (model
 	if err != nil {
 		return models.FleetOverviewResponse{}, err
 	}
-	services := mapFleetServices(rows)
+	services, err := mapFleetServices(rows)
+	if err != nil {
+		return models.FleetOverviewResponse{}, err
+	}
+	totals, err := computeFleetTotals(fleetTotalRow(rows), len(services), f.StartMs, f.EndMs)
+	if err != nil {
+		return models.FleetOverviewResponse{}, err
+	}
 	return models.FleetOverviewResponse{
-		Totals:   computeFleetTotals(fleetTotalRow(rows), len(services), f.StartMs, f.EndMs),
+		Totals:   totals,
 		Services: services,
 	}, nil
 }
@@ -52,7 +58,7 @@ func (s *Service) GetRequestAndErrorRateTimeSeries(ctx context.Context, f filter
 				pt.RequestCount = row.RequestCount
 				pt.ErrorCount = row.ErrorCount
 				pt.RPS = float64(row.RequestCount) / grainSec
-				pt.ErrorRate = httputil.SanitizeFloat(metrics.Percentage(row.ErrorCount, row.RequestCount))
+				pt.ErrorRate = metrics.Percentage(row.ErrorCount, row.RequestCount)
 			}
 			return pt
 		}), nil
@@ -71,7 +77,7 @@ func (s *Service) GetRequestRateTimeSeries(ctx context.Context, f filter.Filters
 		func(r models.ServiceRequestRateRow) string { return r.ServiceName },
 		func(r models.ServiceRequestRateRow) time.Time { return r.BucketAt },
 		func(_ time.Time, row models.ServiceRequestRateRow, _ bool) float64 {
-			return httputil.SanitizeFloat(float64(row.RequestCount) / grainSec)
+			return float64(row.RequestCount) / grainSec
 		})
 
 	out := models.RequestRateSeries{
@@ -116,17 +122,32 @@ func (s *Service) GetLatencyPercentilesTimeSeries(ctx context.Context, f filter.
 	}
 
 	grain := timebucket.DisplayGrain(f.EndMs - f.StartMs)
-	return timebucket.FillGaps(f.StartMs, f.EndMs, grain, rows,
+	var firstErr error
+	points := timebucket.FillGaps(f.StartMs, f.EndMs, grain, rows,
 		func(r models.LatencyPercentilesRow) time.Time { return r.BucketAt },
 		func(t time.Time, row models.LatencyPercentilesRow, ok bool) models.LatencyPercentilesPoint {
 			pt := models.LatencyPercentilesPoint{TimestampMs: t.UnixMilli()}
-			if ok {
-				pt.P50Ms = httputil.SanitizeFloat(row.P50Ms)
-				pt.P95Ms = httputil.SanitizeFloat(row.P95Ms)
-				pt.P99Ms = httputil.SanitizeFloat(row.P99Ms)
+			if !ok || firstErr != nil {
+				return pt
+			}
+			var err error
+			if pt.P50Ms, err = finitePtr(row.P50Ms, "redfleet.latency.p50"); err != nil {
+				firstErr = err
+				return pt
+			}
+			if pt.P95Ms, err = finitePtr(row.P95Ms, "redfleet.latency.p95"); err != nil {
+				firstErr = err
+				return pt
+			}
+			if pt.P99Ms, err = finitePtr(row.P99Ms, "redfleet.latency.p99"); err != nil {
+				firstErr = err
 			}
 			return pt
-		}), nil
+		})
+	if firstErr != nil {
+		return nil, firstErr
+	}
+	return points, nil
 }
 
 type serviceBucketTotal struct {
@@ -147,20 +168,29 @@ func (s *Service) GetREDByEndpointTimeSeries(ctx context.Context, f filter.Filte
 	if err != nil {
 		return models.EndpointRateSeries{}, err
 	}
-	return buildEndpointRateSeries(rows, f, limit), nil
+	return buildEndpointRateSeries(rows, f, limit)
 }
 
-func buildEndpointRateSeries(rows []models.EndpointRateRow, f filter.Filters, limit int) models.EndpointRateSeries {
+func buildEndpointRateSeries(rows []models.EndpointRateRow, f filter.Filters, limit int) (models.EndpointRateSeries, error) {
 	grain := timebucket.DisplayGrain(f.EndMs - f.StartMs)
 	grainSec := grain.Seconds()
+	var firstErr error
+	onErr := func(err error) {
+		if firstErr == nil {
+			firstErr = err
+		}
+	}
 	operations, buckets, series := timebucket.FillGapsKeyed(f.StartMs, f.EndMs, grain, topEndpointRows(rows, limit),
 		func(r models.EndpointRateRow) string { return r.OperationName },
 		func(r models.EndpointRateRow) time.Time { return r.BucketAt },
-		endpointCell(grainSec))
+		endpointCell(grainSec, onErr))
+	if firstErr != nil {
+		return models.EndpointRateSeries{}, firstErr
+	}
 	totals := timebucket.FillGaps(f.StartMs, f.EndMs, grain, serviceTotalRows(rows, grain),
 		func(r serviceBucketTotal) time.Time { return r.BucketAt },
 		totalCell(grainSec))
-	return assembleEndpointRateSeries(operations, buckets, series, totals)
+	return assembleEndpointRateSeries(operations, buckets, series, totals), nil
 }
 
 func serviceTotalRows(rows []models.EndpointRateRow, grain time.Duration) []serviceBucketTotal {
@@ -180,17 +210,18 @@ func serviceTotalRows(rows []models.EndpointRateRow, grain time.Duration) []serv
 	return totals
 }
 
-func endpointCell(grainSec float64) func(time.Time, models.EndpointRateRow, bool) endpointSeriesCell {
+func endpointCell(grainSec float64, onErr func(error)) func(time.Time, models.EndpointRateRow, bool) endpointSeriesCell {
 	return func(_ time.Time, row models.EndpointRateRow, ok bool) endpointSeriesCell {
 		if !ok {
 			return endpointSeriesCell{}
 		}
 		errRate := metrics.Percentage(row.ErrorCount, row.RequestCount)
-		var p99 float64
-		if len(row.QS) > 0 {
-			p99 = httputil.SanitizeFloat(spanstats.LatencyP99.At(row.QS, spanstats.P99))
+		p99, err := spanstats.FiniteQuantile(row.QS, 0, row.RequestCount > 0, "redfleet.endpoint.p99")
+		if err != nil {
+			onErr(err)
+			return endpointSeriesCell{}
 		}
-		return endpointSeriesCell{float64(row.RequestCount) / grainSec, row.RequestCount, &errRate, &p99}
+		return endpointSeriesCell{float64(row.RequestCount) / grainSec, row.RequestCount, errRate, p99}
 	}
 }
 
@@ -199,8 +230,10 @@ func totalCell(grainSec float64) func(time.Time, serviceBucketTotal, bool) endpo
 		if !ok {
 			return endpointSeriesCell{}
 		}
-		errRate := metrics.Percentage(row.ErrorCount, row.RequestCount)
-		return endpointSeriesCell{rps: float64(row.RequestCount) / grainSec, count: row.RequestCount, errRate: &errRate}
+		return endpointSeriesCell{
+			rps: float64(row.RequestCount) / grainSec, count: row.RequestCount,
+			errRate: metrics.Percentage(row.ErrorCount, row.RequestCount),
+		}
 	}
 }
 

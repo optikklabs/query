@@ -45,7 +45,7 @@ func RollupTableForGrain(grainSec int64) string {
 
 func GrainSQL(grainSec int64) string {
 	if grainSec <= 0 {
-		grainSec = 300
+		panic(fmt.Sprintf("timebucket: grainSec must be positive, got %d", grainSec))
 	}
 	return fmt.Sprintf("toStartOfInterval(timestamp, INTERVAL %d SECOND)", grainSec)
 }
@@ -100,7 +100,7 @@ func WithBucketGrainSec(args []any, startMs, endMs int64) []any {
 func DenseBuckets(startMs, endMs int64, grain time.Duration) []time.Time {
 	start := time.UnixMilli(startMs).UTC().Truncate(grain)
 	var out []time.Time
-	for b := start; b.Before(time.UnixMilli(endMs)); b = b.Add(grain) {
+	for b := start; b.Before(time.UnixMilli(endMs).UTC()); b = b.Add(grain) {
 		out = append(out, b)
 	}
 	return out

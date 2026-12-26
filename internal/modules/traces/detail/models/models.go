@@ -1,6 +1,7 @@
 package models
 
 import (
+	"encoding/json"
 	"time"
 )
 
@@ -24,18 +25,18 @@ type TraceSummary struct {
 }
 
 type SpanEvent struct {
-	SpanID     string    `json:"spanId"     ch:"span_id"`
-	TraceID    string    `json:"traceId"    ch:"trace_id"`
-	EventName  string    `json:"eventName"  ch:"event_name"`
-	Timestamp  time.Time `json:"timestamp"   ch:"timestamp"`
-	Attributes string    `json:"attributes"`
+	SpanID      string `json:"spanId"`
+	TraceID     string `json:"traceId"`
+	EventName   string `json:"eventName"`
+	TimestampMs int64  `json:"timestampMs"`
+	Attributes  string `json:"attributes"`
 }
 
 type SpanAttributes struct {
 	SpanID                string            `json:"spanId"`
 	TraceID               string            `json:"traceId"`
-	OperationName         string            `json:"operationName"`
-	ServiceName           string            `json:"serviceName"`
+	OperationName         string            `json:"operation"`
+	ServiceName           string            `json:"service"`
 	AttributesString      map[string]string `json:"attributesString"`
 	ResourceAttrs         map[string]string `json:"resourceAttributes"`
 	ExceptionType         string            `json:"exceptionType,omitempty"`
@@ -56,21 +57,41 @@ type SpanLink struct {
 }
 
 type RelatedTrace struct {
-	TraceID       string    `json:"traceId"       ch:"trace_id"`
-	SpanID        string    `json:"spanId"        ch:"span_id"`
-	OperationName string    `json:"operationName" ch:"operation_name"`
-	ServiceName   string    `json:"serviceName"   ch:"service"`
-	DurationMs    float64   `json:"durationMs"    ch:"duration_ms"`
-	Status        string    `json:"status"         ch:"status"`
-	StartTime     time.Time `json:"startTime"     ch:"start_time"`
+	TraceID       string    `ch:"trace_id"`
+	SpanID        string    `ch:"span_id"`
+	OperationName string    `ch:"operation_name"`
+	ServiceName   string    `ch:"service"`
+	DurationMs    float64   `ch:"duration_ms"`
+	Status        string    `ch:"status"`
+	StartTime     time.Time `ch:"start_time"`
+}
+
+func (r RelatedTrace) MarshalJSON() ([]byte, error) {
+	return json.Marshal(struct {
+		TraceID     string  `json:"traceId"`
+		SpanID      string  `json:"spanId"`
+		Operation   string  `json:"operation"`
+		Service     string  `json:"service"`
+		DurationMs  float64 `json:"durationMs"`
+		Status      string  `json:"status"`
+		StartTimeMs int64   `json:"startTimeMs"`
+	}{
+		TraceID:     r.TraceID,
+		SpanID:      r.SpanID,
+		Operation:   r.OperationName,
+		Service:     r.ServiceName,
+		DurationMs:  r.DurationMs,
+		Status:      r.Status,
+		StartTimeMs: r.StartTime.UnixMilli(),
+	})
 }
 
 type SpanListItem struct {
 	SpanID        string    `json:"spanId"        ch:"span_id"`
 	ParentSpanID  string    `json:"parentSpanId" ch:"parent_span_id"`
 	TraceID       string    `json:"traceId"       ch:"trace_id"`
-	ServiceName   string    `json:"serviceName"   ch:"service"`
-	OperationName string    `json:"operationName" ch:"name"`
+	ServiceName   string    `json:"service"   ch:"service"`
+	OperationName string    `json:"operation" ch:"name"`
 	KindString    string    `json:"spanKind"      ch:"kind_string"`
 	StatusCode    string    `json:"status"         ch:"status_code_string"`
 	StatusMessage string    `json:"statusMessage"`
@@ -84,21 +105,21 @@ type SpanListItem struct {
 
 type CriticalPathSpan struct {
 	SpanID        string  `json:"spanId"        ch:"span_id"`
-	OperationName string  `json:"operationName" ch:"operation_name"`
-	ServiceName   string  `json:"serviceName"   ch:"service"`
+	OperationName string  `json:"operation" ch:"operation_name"`
+	ServiceName   string  `json:"service"   ch:"service"`
 	DurationMs    float64 `json:"durationMs"    ch:"duration_ms"`
 	SelfMs        float64 `json:"selfMs"`
 }
 
 type ErrorPathSpan struct {
-	SpanID        string    `json:"spanId"        ch:"span_id"`
-	ParentSpanID  string    `json:"parentSpanId" ch:"parent_span_id"`
-	OperationName string    `json:"operationName" ch:"operation_name"`
-	ServiceName   string    `json:"serviceName"   ch:"service"`
-	Status        string    `json:"status"         ch:"status"`
-	StatusMessage string    `json:"statusMessage" ch:"status_message"`
-	StartTime     time.Time `json:"startTime"     ch:"start_time"`
-	DurationMs    float64   `json:"durationMs"    ch:"duration_ms"`
+	SpanID        string  `json:"spanId"`
+	ParentSpanID  string  `json:"parentSpanId"`
+	OperationName string  `json:"operation"`
+	ServiceName   string  `json:"service"`
+	Status        string  `json:"status"`
+	StatusMessage string  `json:"statusMessage"`
+	StartTimeMs   int64   `json:"startTimeMs"`
+	DurationMs    float64 `json:"durationMs"`
 }
 
 type TraceErrorGroup struct {
@@ -108,11 +129,11 @@ type TraceErrorGroup struct {
 }
 
 type TraceErrorSpan struct {
-	SpanID           string    `json:"spanId"`
-	ServiceName      string    `json:"serviceName"`
-	OperationName    string    `json:"operationName"`
-	ExceptionMessage string    `json:"exceptionMessage,omitempty"`
-	StatusMessage    string    `json:"statusMessage,omitempty"`
-	StartTime        time.Time `json:"startTime"`
-	DurationMs       float64   `json:"durationMs"`
+	SpanID           string  `json:"spanId"`
+	ServiceName      string  `json:"service"`
+	OperationName    string  `json:"operation"`
+	ExceptionMessage string  `json:"exceptionMessage,omitempty"`
+	StatusMessage    string  `json:"statusMessage,omitempty"`
+	StartTimeMs      int64   `json:"startTimeMs"`
+	DurationMs       float64 `json:"durationMs"`
 }

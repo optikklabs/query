@@ -18,10 +18,8 @@ func NewModule(sqlDB *sql.DB, ch clickhouse.Conn) *Module {
 func (m *Module) Name() string { return "llm.evaluators" }
 
 func (m *Module) RegisterRoutes(v1 chi.Router) {
-	v1.Route("/llm/evaluators", func(r chi.Router) {
-		r.Get("/", m.handler.List)
-		r.Post("/", m.handler.Create)
-		r.Patch("/{id}", m.handler.Update)
-		r.Delete("/{id}", m.handler.Delete)
-	})
+	v1.Get("/llm/evaluators", m.handler.List)
+	v1.Post("/llm/evaluators", m.handler.Create)
+	v1.Patch("/llm/evaluators/{id}", m.handler.Update)
+	v1.Delete("/llm/evaluators/{id}", m.handler.Delete)
 }

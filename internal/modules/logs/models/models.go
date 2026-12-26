@@ -13,7 +13,7 @@ type Log struct {
 	TraceID           string             `json:"traceId"`
 	SpanID            string             `json:"spanId"`
 	TraceFlags        uint32             `json:"traceFlags"`
-	ServiceName       string             `json:"serviceName"`
+	ServiceName       string             `json:"service"`
 	Host              string             `json:"host"`
 	Pod               string             `json:"pod"`
 	Container         string             `json:"container"`

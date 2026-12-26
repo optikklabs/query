@@ -3,6 +3,7 @@ package providerkeys
 import (
 	"net/http"
 
+	"github.com/optikklabs/query/internal/shared/contracts"
 	httputil "github.com/optikklabs/query/internal/shared/httputil"
 )
 
@@ -15,10 +16,10 @@ func NewHandler(svc *Service) *Handler { return &Handler{svc: svc} }
 func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	res, err := h.svc.List(r.Context(), httputil.Tenant(r).TenantID)
 	if err != nil {
-		httputil.RespondServiceError(w, r, err, "failed to list provider keys")
+		httputil.RespondServiceError(w, r, err, "Failed to list provider keys")
 		return
 	}
-	httputil.RespondOK(w, map[string]any{"items": res})
+	httputil.RespondOK(w, contracts.ItemsResponse[ProviderKey]{Items: res})
 }
 
 func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
@@ -29,7 +30,7 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 	tenant := httputil.Tenant(r)
 	res, err := h.svc.Create(r.Context(), tenant.TenantID, tenant.UserID, req)
 	if err != nil {
-		httputil.RespondServiceError(w, r, err, "provider key request failed")
+		httputil.RespondServiceError(w, r, err, "Failed to create provider key")
 		return
 	}
 	httputil.RespondOK(w, res)
@@ -41,8 +42,8 @@ func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := h.svc.Delete(r.Context(), httputil.Tenant(r).TenantID, id); err != nil {
-		httputil.RespondServiceError(w, r, err, "provider key request failed")
+		httputil.RespondServiceError(w, r, err, "Failed to delete provider key")
 		return
 	}
-	httputil.RespondOK(w, map[string]any{"deleted": id})
+	httputil.RespondOK(w, contracts.DeletedResponse[int64]{Deleted: id})
 }

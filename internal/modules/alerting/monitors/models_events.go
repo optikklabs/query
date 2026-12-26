@@ -1,23 +1,21 @@
 package monitors
 
 import (
-	"time"
-
 	"github.com/optikklabs/query/internal/shared/nullable"
 )
 
 type MonitorEventResponse struct {
-	ID          int64      `json:"id"`
-	MonitorID   int64      `json:"monitorId"`
-	MonitorName string     `json:"monitorName"`
-	Kind        string     `json:"kind"`
-	Value       *float64   `json:"value,omitempty"`
-	Threshold   *float64   `json:"threshold,omitempty"`
-	PeakValue   *float64   `json:"peakValue,omitempty"`
-	ResolvedBy  string     `json:"resolvedBy,omitempty"`
-	Note        string     `json:"note,omitempty"`
-	StartedAt   time.Time  `json:"startedAt"`
-	EndedAt     *time.Time `json:"endedAt,omitempty"`
+	ID          int64    `json:"id"`
+	MonitorID   int64    `json:"monitorId"`
+	MonitorName string   `json:"monitorName"`
+	Kind        string   `json:"kind"`
+	Value       *float64 `json:"value"`
+	Threshold   *float64 `json:"threshold"`
+	PeakValue   *float64 `json:"peakValue"`
+	ResolvedBy  string   `json:"resolvedBy"`
+	Note        string   `json:"note"`
+	StartedAtMs int64    `json:"startedAtMs"`
+	EndedAtMs   *int64   `json:"endedAtMs"`
 }
 
 func toEventResponses(rows []EventRow) []MonitorEventResponse {
@@ -33,8 +31,8 @@ func toEventResponses(rows []EventRow) []MonitorEventResponse {
 			PeakValue:   nullable.Ptr(r.PeakValue.Float64, r.PeakValue.Valid),
 			ResolvedBy:  r.ResolvedBy.String,
 			Note:        r.Note.String,
-			StartedAt:   r.StartedAt,
-			EndedAt:     nullable.Ptr(r.EndedAt.Time, r.EndedAt.Valid),
+			StartedAtMs: r.StartedAt.UnixMilli(),
+			EndedAtMs:   nullable.UnixMsPtr(r.EndedAt.Time, r.EndedAt.Valid),
 		})
 	}
 	return out

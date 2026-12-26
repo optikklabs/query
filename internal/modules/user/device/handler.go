@@ -41,14 +41,11 @@ func (h *Handler) DeviceToken(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case err == nil:
 		httputil.RespondOK(w, DeviceTokenResponse{Status: "complete", Session: &session})
-	case errors.Is(err, ErrDeviceAuthPending):
-		httputil.RespondOK(w, DeviceTokenResponse{Status: "authorization_pending"})
-	case errors.Is(err, ErrDeviceSlowDown):
-		httputil.RespondOK(w, DeviceTokenResponse{Status: "slow_down"})
-	case errors.Is(err, ErrDeviceAccessDenied):
-		httputil.RespondOK(w, DeviceTokenResponse{Status: "access_denied"})
-	case errors.Is(err, ErrDeviceExpired):
-		httputil.RespondOK(w, DeviceTokenResponse{Status: "expired_token"})
+	case errors.Is(err, ErrDeviceAuthPending),
+		errors.Is(err, ErrDeviceSlowDown),
+		errors.Is(err, ErrDeviceAccessDenied),
+		errors.Is(err, ErrDeviceExpired):
+		httputil.RespondErrorWithCause(w, r, http.StatusBadRequest, errorcode.Validation, err.Error(), err)
 	default:
 		httputil.RespondServiceError(w, r, err, "Failed to poll device token")
 	}

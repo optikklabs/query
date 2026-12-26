@@ -34,7 +34,7 @@ func (s *Service) List(ctx context.Context, tenantID int64) ([]ProviderKey, erro
 	}
 	out := make([]ProviderKey, 0, len(rows))
 	for _, row := range rows {
-		out = append(out, ProviderKey(row))
+		out = append(out, toProviderKey(row))
 	}
 	return out, nil
 }
@@ -72,7 +72,17 @@ func (s *Service) Create(ctx context.Context, tenantID, userID int64, req Create
 	if err != nil {
 		return ProviderKey{}, err
 	}
-	return ProviderKey(row), nil
+	return toProviderKey(row), nil
+}
+
+func toProviderKey(row keyRow) ProviderKey {
+	return ProviderKey{
+		ID:          row.ID,
+		Provider:    row.Provider,
+		Label:       row.Label,
+		Last4:       row.Last4,
+		CreatedAtMs: row.CreatedAt.UnixMilli(),
+	}
 }
 
 func (s *Service) Delete(ctx context.Context, tenantID, id int64) error {

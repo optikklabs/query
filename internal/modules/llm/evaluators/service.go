@@ -168,7 +168,7 @@ func toEvaluator(row evaluatorRow) Evaluator {
 		Categories:     nullable.OrEmpty(row.Categories),
 		PromptTemplate: row.PromptTemplate.String,
 		Enabled:        row.Enabled,
-		CreatedAt:      row.CreatedAt,
-		UpdatedAt:      cmp.Or(row.UpdatedAt.Time, row.CreatedAt),
+		CreatedAtMs:    row.CreatedAt.UnixMilli(),
+		UpdatedAtMs:    cmp.Or(row.UpdatedAt.Time, row.CreatedAt).UnixMilli(),
 	}
 }

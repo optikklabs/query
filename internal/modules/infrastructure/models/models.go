@@ -1,8 +1,6 @@
 package models
 
 import (
-	"time"
-
 	"github.com/optikklabs/query/internal/modules/infrastructure/seriesgroup"
 )
 
@@ -13,15 +11,15 @@ type MetricValue struct {
 }
 
 type FleetPod struct {
-	PodName      string    `json:"podName"`
-	Host         string    `json:"host"`
-	Services     []string  `json:"services"`
-	RequestCount int64     `json:"requestCount"`
-	ErrorCount   int64     `json:"errorCount"`
-	ErrorRate    float64   `json:"errorRate"`
-	AvgLatencyMs float64   `json:"avgLatencyMs"`
-	P95LatencyMs float64   `json:"p95LatencyMs"`
-	LastSeen     time.Time `json:"lastSeen"`
+	PodName      string   `json:"podName"`
+	Host         string   `json:"host"`
+	Services     []string `json:"services"`
+	RequestCount int64    `json:"requestCount"`
+	ErrorCount   int64    `json:"errorCount"`
+	ErrorRate    *float64 `json:"errorRate"`
+	AvgLatencyMs *float64 `json:"avgLatencyMs"`
+	P95LatencyMs float64  `json:"p95LatencyMs"`
+	LastSeenMs   int64    `json:"lastSeenMs"`
 }
 
 type HostStatus string
@@ -56,31 +54,31 @@ type Host struct {
 	ErrorRate    *float64   `json:"errorRate,omitempty"`
 	P99Ms        *float64   `json:"p99Ms,omitempty"`
 	Status       HostStatus `json:"status,omitempty"`
-	LastSeen     *time.Time `json:"lastSeen,omitempty"`
+	LastSeenMs   *int64     `json:"lastSeenMs,omitempty"`
 	RequestCount int64      `json:"requestCount,omitempty"`
 	ErrorCount   int64      `json:"errorCount,omitempty"`
 }
 
 type InfrastructureNode struct {
-	Host         string    `json:"host"`
-	PodCount     int64     `json:"podCount"`
-	Services     []string  `json:"services"`
-	RequestCount int64     `json:"requestCount"`
-	ErrorCount   int64     `json:"errorCount"`
-	ErrorRate    float64   `json:"errorRate"`
-	AvgLatencyMs float64   `json:"avgLatencyMs"`
-	P95LatencyMs float64   `json:"p95LatencyMs"`
-	LastSeen     time.Time `json:"lastSeen"`
+	Host         string   `json:"host"`
+	PodCount     int64    `json:"podCount"`
+	Services     []string `json:"services"`
+	RequestCount int64    `json:"requestCount"`
+	ErrorCount   int64    `json:"errorCount"`
+	ErrorRate    *float64 `json:"errorRate"`
+	AvgLatencyMs *float64 `json:"avgLatencyMs"`
+	P95LatencyMs float64  `json:"p95LatencyMs"`
+	LastSeenMs   int64    `json:"lastSeenMs"`
 }
 
 type InfrastructureNodeService struct {
-	ServiceName  string  `json:"serviceName"`
-	RequestCount int64   `json:"requestCount"`
-	ErrorCount   int64   `json:"errorCount"`
-	ErrorRate    float64 `json:"errorRate"`
-	AvgLatencyMs float64 `json:"avgLatencyMs"`
-	P95LatencyMs float64 `json:"p95LatencyMs"`
-	PodCount     int64   `json:"podCount"`
+	ServiceName  string   `json:"service"`
+	RequestCount int64    `json:"requestCount"`
+	ErrorCount   int64    `json:"errorCount"`
+	ErrorRate    *float64 `json:"errorRate"`
+	AvgLatencyMs *float64 `json:"avgLatencyMs"`
+	P95LatencyMs float64  `json:"p95LatencyMs"`
+	PodCount     int64    `json:"podCount"`
 }
 
 type InfrastructureNodeSummary struct {
@@ -94,7 +92,7 @@ type SeriesPoint = seriesgroup.Point
 
 type HostOverview struct {
 	Host             string     `json:"host"`
-	LastSeen         *time.Time `json:"lastSeen"`
+	LastSeenMs       *int64     `json:"lastSeenMs"`
 	Environments     []string   `json:"environments"`
 	Namespaces       []string   `json:"namespaces"`
 	CPUPct           *float64   `json:"cpuPct"`
@@ -121,15 +119,15 @@ type HostAbout struct {
 }
 
 type PodOverview struct {
-	Pod          string     `json:"pod"`
-	Host         string     `json:"host,omitempty"`
-	LastSeen     *time.Time `json:"lastSeen"`
-	Containers   []string   `json:"containers"`
-	Services     []string   `json:"services"`
-	Environments []string   `json:"environments"`
-	Namespaces   []string   `json:"namespaces"`
-	RequestCount int64      `json:"requestCount"`
-	ErrorCount   int64      `json:"errorCount"`
+	Pod          string   `json:"pod"`
+	Host         string   `json:"host,omitempty"`
+	LastSeenMs   *int64   `json:"lastSeenMs"`
+	Containers   []string `json:"containers"`
+	Services     []string `json:"services"`
+	Environments []string `json:"environments"`
+	Namespaces   []string `json:"namespaces"`
+	RequestCount int64    `json:"requestCount"`
+	ErrorCount   int64    `json:"errorCount"`
 	// Rates and latencies are null when the pod served no requests.
 	ErrorRate        *float64 `json:"errorRate"`
 	AvgLatencyMs     *float64 `json:"avgLatencyMs"`

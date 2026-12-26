@@ -64,22 +64,21 @@ func TestFindContext_PickerClampsWindowStart(t *testing.T) {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
-	// Current window should be clamped to [pickerStart, T1]
-	if !ctx.Window.CurrentStart.Equal(pickerStart) {
-		t.Errorf("CurrentStart = %v, want %v", ctx.Window.CurrentStart, pickerStart)
+	if ctx.Window.CurrentStartMs != ms(pickerStart) {
+		t.Errorf("CurrentStartMs = %d, want %d", ctx.Window.CurrentStartMs, ms(pickerStart))
 	}
-	if !ctx.Window.CurrentEnd.Equal(t1) {
-		t.Errorf("CurrentEnd = %v, want %v", ctx.Window.CurrentEnd, t1)
+	if ctx.Window.CurrentEndMs != ms(t1) {
+		t.Errorf("CurrentEndMs = %d, want %d", ctx.Window.CurrentEndMs, ms(t1))
 	}
 
 	// Baseline should mirror: 30 min before pickerStart
 	expectedDuration := t1.Sub(pickerStart) // 30 min
 	expectedBaselineStart := pickerStart.Add(-expectedDuration)
-	if !ctx.Window.BaselineStart.Equal(expectedBaselineStart) {
-		t.Errorf("BaselineStart = %v, want %v", ctx.Window.BaselineStart, expectedBaselineStart)
+	if ctx.Window.BaselineStartMs != ms(expectedBaselineStart) {
+		t.Errorf("BaselineStartMs = %d, want %d", ctx.Window.BaselineStartMs, ms(expectedBaselineStart))
 	}
-	if !ctx.Window.BaselineEnd.Equal(pickerStart) {
-		t.Errorf("BaselineEnd = %v, want %v", ctx.Window.BaselineEnd, pickerStart)
+	if ctx.Window.BaselineEndMs != ms(pickerStart) {
+		t.Errorf("BaselineEndMs = %d, want %d", ctx.Window.BaselineEndMs, ms(pickerStart))
 	}
 }
 
@@ -106,11 +105,11 @@ func TestFindContext_PickerBeforeFirstSeen(t *testing.T) {
 	}
 
 	// Window start should be FirstSeen (not picker start which is earlier)
-	if !ctx.Window.CurrentStart.Equal(t0) {
-		t.Errorf("CurrentStart = %v, want %v", ctx.Window.CurrentStart, t0)
+	if ctx.Window.CurrentStartMs != ms(t0) {
+		t.Errorf("CurrentStartMs = %d, want %d", ctx.Window.CurrentStartMs, ms(t0))
 	}
-	if !ctx.Window.CurrentEnd.Equal(t1) {
-		t.Errorf("CurrentEnd = %v, want %v", ctx.Window.CurrentEnd, t1)
+	if ctx.Window.CurrentEndMs != ms(t1) {
+		t.Errorf("CurrentEndMs = %d, want %d", ctx.Window.CurrentEndMs, ms(t1))
 	}
 }
 
@@ -136,17 +135,17 @@ func TestFindContext_LastDeploymentUsesPickerEnd(t *testing.T) {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
-	if !ctx.Window.CurrentStart.Equal(t0) {
-		t.Errorf("CurrentStart = %v, want %v", ctx.Window.CurrentStart, t0)
+	if ctx.Window.CurrentStartMs != ms(t0) {
+		t.Errorf("CurrentStartMs = %d, want %d", ctx.Window.CurrentStartMs, ms(t0))
 	}
-	if !ctx.Window.CurrentEnd.Equal(pickerEnd) {
-		t.Errorf("CurrentEnd = %v, want %v", ctx.Window.CurrentEnd, pickerEnd)
+	if ctx.Window.CurrentEndMs != ms(pickerEnd) {
+		t.Errorf("CurrentEndMs = %d, want %d", ctx.Window.CurrentEndMs, ms(pickerEnd))
 	}
 
 	// Baseline: 15 min before T0
 	expectedBaselineStart := t0.Add(-15 * time.Minute)
-	if !ctx.Window.BaselineStart.Equal(expectedBaselineStart) {
-		t.Errorf("BaselineStart = %v, want %v", ctx.Window.BaselineStart, expectedBaselineStart)
+	if ctx.Window.BaselineStartMs != ms(expectedBaselineStart) {
+		t.Errorf("BaselineStartMs = %d, want %d", ctx.Window.BaselineStartMs, ms(expectedBaselineStart))
 	}
 }
 
@@ -214,11 +213,8 @@ func TestFindContext_BaselineVersion(t *testing.T) {
 	if *ctx.BaselineVersion != "1.0.0" {
 		t.Errorf("BaselineVersion = %q, want %q", *ctx.BaselineVersion, "1.0.0")
 	}
-	if !ctx.Window.BaselineStart.Equal(t0) || !ctx.Window.BaselineEnd.Equal(t1) {
-		t.Errorf("baseline window = [%v, %v), want [%v, %v)", ctx.Window.BaselineStart, ctx.Window.BaselineEnd, t0, t1)
-	}
-	if ctx.Window.CurrentEnd.Location() != time.UTC || ctx.Window.BaselineStart.Location() != time.UTC {
-		t.Errorf("expected UTC timestamps, got currentEnd=%v baselineStart=%v", ctx.Window.CurrentEnd, ctx.Window.BaselineStart)
+	if ctx.Window.BaselineStartMs != ms(t0) || ctx.Window.BaselineEndMs != ms(t1) {
+		t.Errorf("baseline window = [%d, %d), want [%d, %d)", ctx.Window.BaselineStartMs, ctx.Window.BaselineEndMs, ms(t0), ms(t1))
 	}
 }
 
@@ -257,19 +253,19 @@ func TestComputeWindow_ClampsBothEnds(t *testing.T) {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
-	if !w.CurrentStart.Equal(pickerStart) {
-		t.Errorf("CurrentStart = %v, want %v", w.CurrentStart, pickerStart)
+	if w.CurrentStartMs != ms(pickerStart) {
+		t.Errorf("CurrentStartMs = %d, want %d", w.CurrentStartMs, ms(pickerStart))
 	}
-	if !w.CurrentEnd.Equal(pickerEnd) {
-		t.Errorf("CurrentEnd = %v, want %v", w.CurrentEnd, pickerEnd)
+	if w.CurrentEndMs != ms(pickerEnd) {
+		t.Errorf("CurrentEndMs = %d, want %d", w.CurrentEndMs, ms(pickerEnd))
 	}
 
 	duration := pickerEnd.Sub(pickerStart) // 60 min
-	if !w.BaselineStart.Equal(pickerStart.Add(-duration)) {
-		t.Errorf("BaselineStart = %v, want %v", w.BaselineStart, pickerStart.Add(-duration))
+	if w.BaselineStartMs != ms(pickerStart.Add(-duration)) {
+		t.Errorf("BaselineStartMs = %d, want %d", w.BaselineStartMs, ms(pickerStart.Add(-duration)))
 	}
-	if !w.BaselineEnd.Equal(pickerStart) {
-		t.Errorf("BaselineEnd = %v, want %v", w.BaselineEnd, pickerStart)
+	if w.BaselineEndMs != ms(pickerStart) {
+		t.Errorf("BaselineEndMs = %d, want %d", w.BaselineEndMs, ms(pickerStart))
 	}
 }
 
@@ -278,8 +274,8 @@ func TestComputeWindow_NilNextFirstSeen(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if !w.CurrentEnd.Equal(t0.Add(30 * time.Minute)) {
-		t.Errorf("CurrentEnd = %v, want %v", w.CurrentEnd, t0.Add(30*time.Minute))
+	if w.CurrentEndMs != ms(t0.Add(30*time.Minute)) {
+		t.Errorf("CurrentEndMs = %d, want %d", w.CurrentEndMs, ms(t0.Add(30*time.Minute)))
 	}
 }
 

@@ -25,26 +25,20 @@ func (m *Module) RegisterRoutes(v1 chi.Router) {
 	v1.Route("/notifications", func(r chi.Router) {
 		r.Get("/integrations", m.handler.ListIntegrations)
 
-		r.Route("/channels", func(r chi.Router) {
-			r.Get("/", m.handler.ListChannels)
-			r.Post("/", m.handler.CreateChannel)
-			r.Put("/{id}", m.handler.UpdateChannel)
-			r.Delete("/{id}", m.handler.DeleteChannel)
-			r.Post("/{id}/test", m.handler.TestChannel)
-		})
+		r.Get("/channels", m.handler.ListChannels)
+		r.Post("/channels", m.handler.CreateChannel)
+		r.Patch("/channels/{id}", m.handler.UpdateChannel)
+		r.Delete("/channels/{id}", m.handler.DeleteChannel)
+		r.Post("/channels/{id}/test", m.handler.TestChannel)
 
-		r.Route("/policies", func(r chi.Router) {
-			r.Get("/", m.handler.ListPolicies)
-			r.Post("/", m.handler.CreatePolicy)
-			r.Put("/{id}", m.handler.UpdatePolicy)
-			r.Delete("/{id}", m.handler.DeletePolicy)
-		})
+		r.Get("/policies", m.handler.ListPolicies)
+		r.Post("/policies", m.handler.CreatePolicy)
+		r.Patch("/policies/{id}", m.handler.UpdatePolicy)
+		r.Delete("/policies/{id}", m.handler.DeletePolicy)
 
-		r.Route("/templates", func(r chi.Router) {
-			r.Get("/", m.handler.ListTemplates)
-			r.Post("/", m.handler.CreateTemplate)
-			r.Put("/{id}", m.handler.UpdateTemplate)
-			r.Delete("/{id}", m.handler.DeleteTemplate)
-		})
+		r.Get("/templates", m.handler.ListTemplates)
+		r.Post("/templates", m.handler.CreateTemplate)
+		r.Patch("/templates/{id}", m.handler.UpdateTemplate)
+		r.Delete("/templates/{id}", m.handler.DeleteTemplate)
 	})
 }

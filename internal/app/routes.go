@@ -7,6 +7,7 @@ import (
 	chimw "github.com/go-chi/chi/v5/middleware"
 
 	"github.com/optikklabs/query/internal/infra/middleware"
+	"github.com/optikklabs/query/internal/shared/errorcode"
 	"github.com/optikklabs/query/internal/shared/httputil"
 )
 
@@ -15,6 +16,12 @@ func (a *App) Router() http.Handler {
 
 	a.setupGlobalMiddleware(r)
 	r.Use(chimw.Compress(5))
+	r.NotFound(func(w http.ResponseWriter, r *http.Request) {
+		httputil.RespondErrorWithCause(w, r, http.StatusNotFound, errorcode.NotFound, "route not found", nil)
+	})
+	r.MethodNotAllowed(func(w http.ResponseWriter, r *http.Request) {
+		httputil.RespondErrorWithCause(w, r, http.StatusMethodNotAllowed, errorcode.MethodNotAllowed, "method not allowed", nil)
+	})
 	a.setupHealthRoutes(r)
 	a.setupAPIRoutes(r)
 

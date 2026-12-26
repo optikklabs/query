@@ -1,8 +1,6 @@
 package device
 
 import (
-	"time"
-
 	"github.com/optikklabs/query/internal/modules/user/auth"
 )
 
@@ -33,8 +31,8 @@ type DeviceApproveRequest struct {
 }
 
 type DeviceLookupResponse struct {
-	UserCode   string    `json:"userCode"`
-	DeviceName *string   `json:"deviceName,omitempty"`
-	ClientIP   *string   `json:"clientIp,omitempty"`
-	ExpiresAt  time.Time `json:"expiresAt"`
+	UserCode    string  `json:"userCode"`
+	DeviceName  *string `json:"deviceName"`
+	ClientIP    *string `json:"clientIp"`
+	ExpiresAtMs int64   `json:"expiresAtMs"`
 }

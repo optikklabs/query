@@ -47,7 +47,7 @@ func (s *Service) ClearRefreshCookie(w http.ResponseWriter) {
 		Path:     RefreshCookiePath,
 		Domain:   s.cookie.domain,
 		MaxAge:   -1,
-		Expires:  time.Unix(0, 0),
+		Expires:  time.Unix(0, 0).UTC(),
 		HttpOnly: true,
 		Secure:   s.cookie.secure,
 		SameSite: s.cookie.sameSite,

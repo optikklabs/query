@@ -1,7 +1,5 @@
 package users
 
-import "time"
-
 type CreateUserRequest struct {
 	Email    string `json:"email"`
 	Name     string `json:"name"`
@@ -14,11 +12,11 @@ type UpdateRoleRequest struct {
 }
 
 type UserResponse struct {
-	ID        int64     `json:"id"`
-	Email     string    `json:"email"`
-	Name      string    `json:"name"`
-	Active    bool      `json:"active"`
-	CreatedAt time.Time `json:"createdAt"`
-	TenantID  int64     `json:"tenantId"`
-	Role      string    `json:"role"`
+	ID          int64  `json:"id"`
+	Email       string `json:"email"`
+	Name        string `json:"name"`
+	Active      bool   `json:"active"`
+	CreatedAtMs int64  `json:"createdAtMs"`
+	TenantID    int64  `json:"tenantId"`
+	Role        string `json:"role"`
 }

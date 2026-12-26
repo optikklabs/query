@@ -16,14 +16,23 @@ func (s *Service) Models(ctx context.Context, tenantID, startMs, endMs int64) (M
 	}
 	models := make([]ModelUsage, len(rows))
 	for i, r := range rows {
+		hasData := r.Traces > 0
+		p50, err := spanstats.FiniteQuantile(r.QS, 0, hasData, "llm.models.p50Ms")
+		if err != nil {
+			return ModelsResponse{}, err
+		}
+		p95, err := spanstats.FiniteQuantile(r.QS, 1, hasData, "llm.models.p95Ms")
+		if err != nil {
+			return ModelsResponse{}, err
+		}
 		models[i] = ModelUsage{
 			Model:        r.Model,
 			Vendor:       r.Vendor,
 			Traces:       r.Traces,
 			InputTokens:  r.InputTokens,
 			OutputTokens: r.OutputTokens,
-			P50Ms:        spanstats.QuantileAt(r.QS, 0),
-			P95Ms:        spanstats.QuantileAt(r.QS, 1),
+			P50Ms:        p50,
+			P95Ms:        p95,
 			Cost:         r.Cost,
 		}
 	}
@@ -58,6 +67,19 @@ func (s *Service) Overview(ctx context.Context, tenantID, startMs, endMs int64) 
 
 	var resp OverviewResponse
 	for _, w := range windows {
+		hasData := w.TotalSpans > 0
+		p50, err := spanstats.FiniteQuantile(w.QS, 0, hasData, "llm.overview.p50Ms")
+		if err != nil {
+			return OverviewResponse{}, err
+		}
+		p95, err := spanstats.FiniteQuantile(w.QS, 1, hasData, "llm.overview.p95Ms")
+		if err != nil {
+			return OverviewResponse{}, err
+		}
+		p99, err := spanstats.FiniteQuantile(w.QS, 2, hasData, "llm.overview.p99Ms")
+		if err != nil {
+			return OverviewResponse{}, err
+		}
 		win := OverviewWindow{
 			LLMSpans:     w.LLMSpans,
 			ToolSpans:    w.ToolSpans,
@@ -65,9 +87,9 @@ func (s *Service) Overview(ctx context.Context, tenantID, startMs, endMs int64) 
 			InputTokens:  w.InputTokens,
 			OutputTokens: w.OutputTokens,
 			ErrorRate:    metrics.Percentage(w.ErrorSpans, w.TotalSpans),
-			P50Ms:        spanstats.QuantileAt(w.QS, 0),
-			P95Ms:        spanstats.QuantileAt(w.QS, 1),
-			P99Ms:        spanstats.QuantileAt(w.QS, 2),
+			P50Ms:        p50,
+			P95Ms:        p95,
+			P99Ms:        p99,
 			Cost:         w.Cost,
 		}
 		if w.IsCurrent == 1 {
@@ -83,26 +105,34 @@ func (s *Service) Overview(ctx context.Context, tenantID, startMs, endMs int64) 
 			resp.Previous.Traces = c.Traces
 		}
 	}
-	resp.Series = transposeOverviewSeries(series)
+	outSeries, err := transposeOverviewSeries(series)
+	if err != nil {
+		return OverviewResponse{}, err
+	}
+	resp.Series = outSeries
 	return resp, nil
 }
 
-func transposeOverviewSeries(rows []overviewSeriesRow) OverviewSeries {
+func transposeOverviewSeries(rows []overviewSeriesRow) (OverviewSeries, error) {
 	out := OverviewSeries{
 		Timestamps: make([]int64, len(rows)),
 		LLMSpans:   make([]uint64, len(rows)),
 		ToolSpans:  make([]uint64, len(rows)),
-		ErrorRate:  make([]float64, len(rows)),
-		P95Ms:      make([]float64, len(rows)),
+		ErrorRate:  make([]*float64, len(rows)),
+		P95Ms:      make([]*float64, len(rows)),
 		Cost:       make([]float64, len(rows)),
 	}
 	for i, r := range rows {
+		p95, err := spanstats.FiniteQuantile(r.QS, 1, r.TotalSpans > 0, "llm.overview.series.p95Ms")
+		if err != nil {
+			return OverviewSeries{}, err
+		}
 		out.Timestamps[i] = r.BucketAt.UnixMilli()
 		out.LLMSpans[i] = r.LLMSpans
 		out.ToolSpans[i] = r.ToolSpans
 		out.ErrorRate[i] = metrics.Percentage(r.ErrorSpans, r.TotalSpans)
-		out.P95Ms[i] = spanstats.QuantileAt(r.QS, 1)
+		out.P95Ms[i] = p95
 		out.Cost[i] = r.Cost
 	}
-	return out
+	return out, nil
 }

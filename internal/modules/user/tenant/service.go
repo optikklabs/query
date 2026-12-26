@@ -60,7 +60,7 @@ func toTenantResponse(tenant shared.TenantRecord) TenantResponse {
 		Name:         tenant.Name,
 		Active:       tenant.Active,
 		APIKeyPrefix: tenant.APIKeyPrefix,
-		CreatedAt:    tenant.CreatedAt,
+		CreatedAtMs:  tenant.CreatedAt.UnixMilli(),
 	}
 }
 

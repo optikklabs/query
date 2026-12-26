@@ -86,7 +86,7 @@ func (r *Repository) GetPageByID(ctx context.Context, id, tenantID int64) (Dashb
 	return row, err
 }
 
-func (r *Repository) ListPages(ctx context.Context, tenantID int64, q ListPagesQuery) ([]DashboardPageRow, int, error) {
+func (r *Repository) ListPages(ctx context.Context, tenantID int64, q ListPagesQuery, cur *PageCursor) ([]DashboardPageRow, int, error) {
 	where, args := pageFilters(tenantID, q)
 	whereSQL := strings.Join(where, " AND ")
 
@@ -96,10 +96,17 @@ func (r *Repository) ListPages(ctx context.Context, tenantID int64, q ListPagesQ
 		return nil, 0, err
 	}
 
-	listArgs := append(slices.Clip(args), q.Limit, q.Offset)
-	listSQL := `SELECT ` + selectPageCols + ` WHERE ` + whereSQL + `
-		ORDER BY p.is_favorite DESC, p.updated_at DESC, p.created_at DESC, p.id DESC
-		LIMIT ? OFFSET ?`
+	listWhere := whereSQL
+	listArgs := slices.Clip(args)
+	if cur != nil {
+		sortAt := cur.SortAt.UTC()
+		listWhere += " AND (p.is_favorite < ? OR (p.is_favorite = ? AND (COALESCE(p.updated_at, p.created_at) < ? OR (COALESCE(p.updated_at, p.created_at) = ? AND p.id < ?))))"
+		listArgs = append(listArgs, cur.IsFavorite, cur.IsFavorite, sortAt, sortAt, cur.ID)
+	}
+	listArgs = append(listArgs, q.Limit+1)
+	listSQL := `SELECT ` + selectPageCols + ` WHERE ` + listWhere + `
+		ORDER BY p.is_favorite DESC, COALESCE(p.updated_at, p.created_at) DESC, p.id DESC
+		LIMIT ?`
 
 	var rows []DashboardPageRow
 	if err := dbutil.SelectSQL(ctx, r.db, "dashboards.ListPages", &rows, listSQL, listArgs...); err != nil {

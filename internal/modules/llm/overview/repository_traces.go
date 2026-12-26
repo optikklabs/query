@@ -113,7 +113,7 @@ func appendCursorFilter(where string, args []any, cur *traceCursor) (string, []a
 	}
 	where += ` AND (timestamp, span_id) < (@curStart, @curSpanID)`
 	args = append(args,
-		chargs.Nanos("curStart", time.Unix(0, int64(cur.StartNs))),
+		chargs.Nanos("curStart", time.Unix(0, int64(cur.StartNs)).UTC()),
 		clickhouse.Named("curSpanID", cur.SpanID),
 	)
 	return where, args

@@ -2,6 +2,7 @@ package seriesgroup
 
 import (
 	"context"
+	"encoding/json"
 	"time"
 
 	"github.com/ClickHouse/clickhouse-go/v2"
@@ -12,9 +13,21 @@ import (
 )
 
 type Point struct {
-	TimeBucket time.Time `json:"timeBucket" ch:"time_bucket"`
-	Series     string    `json:"series"      ch:"series"`
-	Value      float64   `json:"value"       ch:"value"`
+	TimeBucket time.Time `ch:"time_bucket"`
+	Series     string    `ch:"series"`
+	Value      float64   `ch:"value"`
+}
+
+func (p Point) MarshalJSON() ([]byte, error) {
+	return json.Marshal(struct {
+		TimeBucketMs int64   `json:"timeBucketMs"`
+		Series       string  `json:"series"`
+		Value        float64 `json:"value"`
+	}{
+		TimeBucketMs: p.TimeBucket.UnixMilli(),
+		Series:       p.Series,
+		Value:        p.Value,
+	})
 }
 
 type Repository struct {

@@ -98,14 +98,14 @@ func (s *Service) QueryErrorOverview(ctx context.Context, req models.OverviewReq
 
 func toErrorGroup(row models.RawErrorGroupRow) models.ErrorGroup {
 	return models.ErrorGroup{
-		GroupID:         row.GroupID,
-		ServiceName:     row.ServiceName,
-		OperationName:   row.OperationName,
-		StatusMessage:   row.StatusMessage,
-		HTTPStatusCode:  row.HTTPStatusCode,
-		ErrorCount:      int64(row.ErrorCount),
-		LastOccurrence:  row.LastOccurrence,
-		FirstOccurrence: row.FirstOccurrence,
-		SampleTraceID:   row.SampleTraceID,
+		GroupID:           row.GroupID,
+		ServiceName:       row.ServiceName,
+		OperationName:     row.OperationName,
+		StatusMessage:     row.StatusMessage,
+		HTTPStatusCode:    row.HTTPStatusCode,
+		ErrorCount:        int64(row.ErrorCount),
+		LastOccurrenceMs:  row.LastOccurrence.UnixMilli(),
+		FirstOccurrenceMs: row.FirstOccurrence.UnixMilli(),
+		SampleTraceID:     row.SampleTraceID,
 	}
 }

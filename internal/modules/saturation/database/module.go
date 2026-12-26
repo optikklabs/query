@@ -26,7 +26,7 @@ func (m *Module) RegisterRoutes(group chi.Router) {
 	group.Get("/saturation/database/latency/by-system", h.GetLatencyBySystem)
 	group.Get("/saturation/database/query-performance/catalogue", h.GetQueryPerformanceCatalogue)
 	group.Get("/saturation/database/query-performance/series", h.GetQueryPerformanceSeries)
-	group.Post("/database/queries/query", h.QueryPatterns)
+	group.Post("/saturation/database/queries/query", h.QueryPatterns)
 	group.Get("/saturation/database/query-detail/summary", h.GetSummary)
 	group.Get("/saturation/database/query-detail/timeseries", h.GetTimeseries)
 	group.Get("/saturation/database/query-detail/executions", h.GetExecutions)

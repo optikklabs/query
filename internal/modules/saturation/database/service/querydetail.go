@@ -3,7 +3,6 @@ package service
 import (
 	"context"
 	"strings"
-	"time"
 
 	"github.com/optikklabs/query/internal/modules/saturation/database/filter"
 	"github.com/optikklabs/query/internal/modules/saturation/database/models"
@@ -81,14 +80,14 @@ func (s *Service) GetExecutions(ctx context.Context, tenantID, startMs, endMs in
 	out := make([]models.QueryExecution, len(rows))
 	for i, r := range rows {
 		out[i] = models.QueryExecution{
-			Timestamp:  r.Timestamp.UTC().Format(time.RFC3339Nano),
-			TraceID:    r.TraceID,
-			SpanID:     r.SpanID,
-			DurationMs: r.DurationMs,
-			IsError:    r.IsError != 0,
-			Service:    r.Service,
-			Host:       r.Host,
-			Rows:       r.Rows,
+			TimestampMs: r.Timestamp.UnixMilli(),
+			TraceID:     r.TraceID,
+			SpanID:      r.SpanID,
+			DurationMs:  r.DurationMs,
+			IsError:     r.IsError != 0,
+			Service:     r.Service,
+			Host:        r.Host,
+			Rows:        r.Rows,
 		}
 	}
 	return out, nil

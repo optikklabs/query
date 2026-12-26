@@ -141,16 +141,21 @@ func monitorListWhere(tenantID int64, q ListQuery) (string, []any) {
 	return strings.Join(where, " AND "), args
 }
 
-func (r *Repository) List(ctx context.Context, tenantID int64, q ListQuery) ([]models.MonitorWithStateRow, error) {
+func (r *Repository) List(ctx context.Context, tenantID int64, q ListQuery, cur *MonitorCursor) ([]models.MonitorWithStateRow, error) {
 	where, args := monitorListWhere(tenantID, q)
-	args = append(args, q.Limit, q.Offset)
+	if cur != nil {
+		createdAt := cur.CreatedAt.UTC()
+		where += " AND (m.created_at < ? OR (m.created_at = ? AND m.id < ?))"
+		args = append(args, createdAt, createdAt, cur.ID)
+	}
+	args = append(args, q.Limit+1)
 
 	var rows []models.MonitorWithStateRow
 	err := dbutil.SelectSQL(ctx, r.db, "monitors.List", &rows,
 		`SELECT `+models.MonitorWithStateColumns+monitorWithStateFrom+`
 		 WHERE `+where+`
 		 ORDER BY m.created_at DESC, m.id DESC
-		 LIMIT ? OFFSET ?`, args...)
+		 LIMIT ?`, args...)
 	return rows, err
 }
 

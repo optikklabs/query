@@ -19,8 +19,14 @@ func TestClassifyHost(t *testing.T) {
 		{10.1, 0, models.HostError},
 		{0, 2000, models.HostError},
 	} {
-		if got := classifyHost(tc.errRate, tc.p99); got != tc.want {
+		if got := classifyHost(&tc.errRate, &tc.p99); got != tc.want {
 			t.Errorf("classifyHost(%v, %v) = %v, want %v", tc.errRate, tc.p99, got, tc.want)
 		}
+	}
+	if got := classifyHost(nil, nil); got != models.HostHealthy {
+		t.Errorf("classifyHost(nil, nil) = %v, want %v", got, models.HostHealthy)
+	}
+	if got := toneForSaturation(nil); got != "neutral" {
+		t.Errorf("toneForSaturation(nil) = %q, want neutral", got)
 	}
 }

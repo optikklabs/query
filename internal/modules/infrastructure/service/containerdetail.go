@@ -36,7 +36,7 @@ func (s *Service) GetPodOverview(ctx context.Context, tenantID int64, pod string
 	out := models.PodOverview{
 		Pod:              pod,
 		Host:             meta.Host,
-		LastSeen:         meta.LastSeen,
+		LastSeenMs:       nullable.TimePtrMs(meta.LastSeen),
 		Containers:       nullable.OrEmpty(meta.Containers),
 		Services:         nullable.OrEmpty(meta.Services),
 		Environments:     nullable.OrEmpty(meta.Environments),
@@ -53,7 +53,7 @@ func foldRED(red repository.PodREDRow, out *models.PodOverview) {
 	if red.RequestCount == 0 {
 		return
 	}
-	out.ErrorRate = new(metrics.Percentage(red.ErrorCount, red.RequestCount))
+	out.ErrorRate = metrics.Percentage(red.ErrorCount, red.RequestCount)
 	out.AvgLatencyMs = new(red.DurationMsSum / float64(red.RequestCount))
 	out.P95LatencyMs = new(red.P95LatencyMs)
 }

@@ -86,7 +86,7 @@ func (h *Handler) Trend(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) GetByTrace(w http.ResponseWriter, r *http.Request) {
-	traceID := httputil.URLParamLower(r, "traceID")
+	traceID := httputil.URLParamLower(r, "traceId")
 	if traceID == "" {
 		httputil.RespondErrorWithCause(w, r, http.StatusBadRequest, errorcode.Validation, "trace id required", nil)
 		return

@@ -47,7 +47,10 @@ func (s *Service) GetTopology(ctx context.Context, tenantID, startMs, endMs int6
 		return models.TopologyResponse{}, err
 	}
 
-	return buildGraph(rows, float64(endMs-startMs)/1000), nil
+	if endMs <= startMs {
+		return models.TopologyResponse{}, errorcode.ValidationError{Msg: "endTime must be after startTime"}
+	}
+	return buildGraph(rows, float64(endMs-startMs)/1000)
 }
 
 const (
@@ -56,17 +59,26 @@ const (
 )
 
 type percentileValues struct {
-	p50 float64
-	p95 float64
-	p99 float64
+	p50 *float64
+	p95 *float64
+	p99 *float64
 }
 
-func percentiles(qs []float64) percentileValues {
-	return percentileValues{
-		p50: spanstats.QuantileAt(qs, 0),
-		p95: spanstats.QuantileAt(qs, 1),
-		p99: spanstats.QuantileAt(qs, 2),
+func percentiles(qs []float64, calls uint64) (percentileValues, error) {
+	hasData := calls > 0
+	p50, err := spanstats.FiniteQuantile(qs, 0, hasData, "kafka.topology.p50Ms")
+	if err != nil {
+		return percentileValues{}, err
 	}
+	p95, err := spanstats.FiniteQuantile(qs, 1, hasData, "kafka.topology.p95Ms")
+	if err != nil {
+		return percentileValues{}, err
+	}
+	p99, err := spanstats.FiniteQuantile(qs, 2, hasData, "kafka.topology.p99Ms")
+	if err != nil {
+		return percentileValues{}, err
+	}
+	return percentileValues{p50: p50, p95: p95, p99: p99}, nil
 }
 
 type nodeAgg struct {
@@ -136,21 +148,26 @@ func (g *graphData) addConsumer(row repository.EdgeRow, winSecs float64) {
 
 // setNode fills a node the edges registered with its stats, which SQL merged
 // over all of the node's topics.
-func (g *graphData) setNode(row repository.EdgeRow) {
+func (g *graphData) setNode(row repository.EdgeRow) error {
 	nodes, key := g.producers, row.Service
 	if row.Kind == kindConsumer {
 		nodes, key = g.consumers, consumerKey(row)
 	}
 	if a, ok := nodes[key]; ok {
-		*a = nodeAgg{calls: row.CallCount, errors: row.ErrorCount, latency: percentiles(row.QS)}
+		lat, err := percentiles(row.QS, row.CallCount)
+		if err != nil {
+			return err
+		}
+		*a = nodeAgg{calls: row.CallCount, errors: row.ErrorCount, latency: lat}
 	}
+	return nil
 }
 
 func consumerKey(row repository.EdgeRow) string {
 	return row.Service + "|" + row.ConsumerGroup
 }
 
-func buildGraph(rows []repository.EdgeRow, winSecs float64) models.TopologyResponse {
+func buildGraph(rows []repository.EdgeRow, winSecs float64) (models.TopologyResponse, error) {
 	// Producers go first so each pathway can name its topic's leading producer.
 	// Classify by span kind: consumer spans may lack a group (e.g. a client's
 	// receive span), which must not make them producers.
@@ -167,7 +184,9 @@ func buildGraph(rows []repository.EdgeRow, winSecs float64) models.TopologyRespo
 	}
 	for _, row := range rows {
 		if row.IsNode {
-			graph.setNode(row)
+			if err := graph.setNode(row); err != nil {
+				return models.TopologyResponse{}, err
+			}
 		}
 	}
 	for key, calls := range graph.consumeEdges {
@@ -181,7 +200,7 @@ func buildGraph(rows []repository.EdgeRow, winSecs float64) models.TopologyRespo
 		Topics:    topicNodes(graph.topicProduce, graph.topicProducers, graph.topicGroups, winSecs),
 		Consumers: consumerNodes(graph.consumers, graph.consumerMeta, winSecs),
 		Edges:     graph.edges, Pathways: graph.pathways,
-	}
+	}, nil
 }
 
 func addSet(m map[string]map[string]struct{}, key, val string) {

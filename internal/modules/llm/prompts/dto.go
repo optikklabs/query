@@ -9,14 +9,14 @@ import (
 )
 
 type PromptSummary struct {
-	ID                int64     `json:"id"`
-	Name              string    `json:"name"`
-	Type              string    `json:"type"`
-	Description       string    `json:"description,omitempty"`
-	Tags              []string  `json:"tags"`
-	VersionCount      int       `json:"versionCount"`
-	ProductionVersion *int      `json:"productionVersion,omitempty"`
-	UpdatedAt         time.Time `json:"updatedAt"`
+	ID                int64    `json:"id"`
+	Name              string   `json:"name"`
+	Type              string   `json:"type"`
+	Description       string   `json:"description,omitempty"`
+	Tags              []string `json:"tags"`
+	VersionCount      int      `json:"versionCount"`
+	ProductionVersion *int     `json:"productionVersion,omitempty"`
+	UpdatedAtMs       int64    `json:"updatedAtMs"`
 }
 
 type PromptDetail struct {
@@ -25,12 +25,12 @@ type PromptDetail struct {
 }
 
 type PromptVersion struct {
-	Version   int             `json:"version"`
-	Template  json.RawMessage `json:"template"`
-	Variables []string        `json:"variables"`
-	Notes     string          `json:"notes,omitempty"`
-	Status    string          `json:"status"`
-	CreatedAt time.Time       `json:"createdAt"`
+	Version     int             `json:"version"`
+	Template    json.RawMessage `json:"template"`
+	Variables   []string        `json:"variables"`
+	Notes       string          `json:"notes,omitempty"`
+	Status      string          `json:"status"`
+	CreatedAtMs int64           `json:"createdAtMs"`
 }
 
 type CreatePromptRequest struct {

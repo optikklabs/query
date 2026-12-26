@@ -85,8 +85,7 @@ func (r *Repository) OverviewSeries(ctx context.Context, tenantID, startMs, endM
 func (r *Repository) TraceCounts(ctx context.Context, tenantID, startMs, endMs int64) ([]traceCountRow, error) {
 	query := `
 		SELECT if(timestamp >= @start, 1, 0) AS is_current,
-		       uniqExact(trace_id) AS traces,
-		       count()        AS spans
+		       uniqExact(trace_id) AS traces
 		FROM optikk.llm_spans
 		PREWHERE tenant_id = @tenantID AND timestamp >= @prevStart AND timestamp < @end
 		GROUP BY is_current`

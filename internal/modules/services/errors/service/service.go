@@ -82,14 +82,14 @@ func (s *Service) GetErrorGroupDetail(ctx context.Context, tenantID int64, start
 		return models.ErrorGroupDetail{}, dbutil.NoRowsAs(err, errGroupNotFound)
 	}
 	return models.ErrorGroupDetail{
-		GroupID:         groupID,
-		ServiceName:     row.ServiceName,
-		OperationName:   row.OperationName,
-		HTTPStatusCode:  row.HTTPStatusCode,
-		ErrorCount:      int64(row.ErrorCount),
-		LastOccurrence:  row.LastOccurrence,
-		FirstOccurrence: row.FirstOccurrence,
-		ExceptionType:   row.ExceptionType,
+		GroupID:           groupID,
+		ServiceName:       row.ServiceName,
+		OperationName:     row.OperationName,
+		HTTPStatusCode:    row.HTTPStatusCode,
+		ErrorCount:        int64(row.ErrorCount),
+		LastOccurrenceMs:  row.LastOccurrence.UnixMilli(),
+		FirstOccurrenceMs: row.FirstOccurrence.UnixMilli(),
+		ExceptionType:     row.ExceptionType,
 	}, nil
 }
 
@@ -103,7 +103,7 @@ func (s *Service) GetErrorGroupLatestOccurrence(ctx context.Context, tenantID in
 	return models.ErrorLatestOccurrence{
 		TraceID:        row.TraceID,
 		SpanID:         row.SpanID,
-		Timestamp:      row.Timestamp,
+		TimestampMs:    row.Timestamp.UnixMilli(),
 		DurationMs:     row.DurationMs,
 		Message:        row.ExceptionMessage,
 		Stacktrace:     row.StackTrace,
@@ -161,7 +161,13 @@ func (s *Service) GetErrorGroupTraces(ctx context.Context, tenantID int64, start
 	})
 	traces := make([]models.ErrorGroupTrace, len(raw))
 	for i, row := range raw {
-		traces[i] = models.ErrorGroupTrace(row)
+		traces[i] = models.ErrorGroupTrace{
+			TraceID:     row.TraceID,
+			SpanID:      row.SpanID,
+			TimestampMs: row.Timestamp.UnixMilli(),
+			DurationMs:  row.DurationMs,
+			StatusCode:  row.StatusCode,
+		}
 	}
 	return models.PaginatedErrorTraces{Results: traces, PageInfo: pageInfo}, nil
 }

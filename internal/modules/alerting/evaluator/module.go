@@ -16,7 +16,7 @@ import (
 
 type Module struct {
 	svc      *Service
-	stop     chan struct{}
+	cancel   context.CancelFunc
 	stopped  chan struct{}
 	once     sync.Once
 	interval time.Duration
@@ -27,7 +27,6 @@ func NewModule(sqlDB *sql.DB, chConn clickhouse.Conn) *Module {
 	svc := NewService(repo, query.NewRegistry(chConn), dispatch.NewDefaultDispatcher())
 	return &Module{
 		svc:      svc,
-		stop:     make(chan struct{}),
 		stopped:  make(chan struct{}),
 		interval: 10 * time.Second,
 	}
@@ -38,11 +37,17 @@ func (m *Module) Name() string { return "alerting.evaluator" }
 func (m *Module) RegisterRoutes(chi.Router) {}
 
 func (m *Module) Start() {
-	go m.run()
+	ctx, cancel := context.WithCancel(context.Background())
+	m.cancel = cancel
+	go m.run(ctx, cancel)
 }
 
 func (m *Module) Stop() error {
-	m.once.Do(func() { close(m.stop) })
+	m.once.Do(func() {
+		if m.cancel != nil {
+			m.cancel()
+		}
+	})
 	select {
 	case <-m.stopped:
 	case <-time.After(15 * time.Second):
@@ -51,18 +56,19 @@ func (m *Module) Stop() error {
 	return nil
 }
 
-func (m *Module) run() {
+func (m *Module) run(parent context.Context, cancel context.CancelFunc) {
+	defer cancel()
 	defer close(m.stopped)
 	t := time.NewTicker(m.interval)
 	defer t.Stop()
 	for {
 		select {
-		case <-m.stop:
+		case <-parent.Done():
 			return
 		case now := <-t.C:
-			ctx, cancel := context.WithTimeout(context.Background(), m.interval)
+			ctx, cancel := context.WithTimeout(parent, m.interval)
 			if err := m.svc.Tick(ctx, now.UTC()); err != nil {
-				slog.Warn("alerting.evaluator: tick failed", slog.Any("error", err))
+				slog.WarnContext(ctx, "alerting.evaluator: tick failed", slog.Any("error", err))
 			}
 			cancel()
 		}

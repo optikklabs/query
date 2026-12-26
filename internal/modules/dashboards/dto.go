@@ -25,5 +25,5 @@ type ListPagesQuery struct {
 	Favorite bool
 	Tag      string
 	Limit    int
-	Offset   int
+	Cursor   string
 }

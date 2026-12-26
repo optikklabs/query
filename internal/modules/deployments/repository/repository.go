@@ -89,7 +89,7 @@ func (r *Repository) TrafficRows(
 ) ([]models.RawTrafficRow, error) {
 	query := `
 		SELECT ` + timebucket.DisplayGrainSQL(
-		comparison.Window.CurrentEnd.UnixMilli()-comparison.Window.BaselineStart.UnixMilli(),
+		comparison.Window.CurrentEndMs-comparison.Window.BaselineStartMs,
 	) + ` AS bucket_at,
 		       service_version,
 		       ` + spanstats.Requests + `
@@ -205,8 +205,8 @@ func comparisonConditions() (current, baseline string) {
 
 func comparisonRollup(comparison models.Context) string {
 	return timebucket.SpanStatsRollup(
-		comparison.Window.BaselineStart.UnixMilli(),
-		comparison.Window.CurrentEnd.UnixMilli(),
+		comparison.Window.BaselineStartMs,
+		comparison.Window.CurrentEndMs,
 	)
 }
 
@@ -224,10 +224,10 @@ func comparisonArgs(req models.DetailRequest, comparison models.Context) []any {
 		clickhouse.Named("currentVersion", req.Version),
 		clickhouse.Named("baselineVersion", baselineVersion),
 		clickhouse.Named("hasBaseline", hasBaseline),
-		chargs.Millis("currentStart", comparison.Window.CurrentStart.UnixMilli()),
-		chargs.Millis("currentEnd", comparison.Window.CurrentEnd.UnixMilli()),
-		chargs.Millis("baselineStart", comparison.Window.BaselineStart.UnixMilli()),
-		chargs.Millis("baselineEnd", comparison.Window.BaselineEnd.UnixMilli()),
+		chargs.Millis("currentStart", comparison.Window.CurrentStartMs),
+		chargs.Millis("currentEnd", comparison.Window.CurrentEndMs),
+		chargs.Millis("baselineStart", comparison.Window.BaselineStartMs),
+		chargs.Millis("baselineEnd", comparison.Window.BaselineEndMs),
 	}
 }
 
@@ -236,8 +236,8 @@ func trafficArgs(req models.DetailRequest, comparison models.Context) []any {
 		clickhouse.Named("tenantID", uint32(req.TenantID)),
 		clickhouse.Named("service", req.Service),
 		clickhouse.Named("environment", req.Environment),
-		chargs.Millis("currentEnd", comparison.Window.CurrentEnd.UnixMilli()),
-		chargs.Millis("baselineStart", comparison.Window.BaselineStart.UnixMilli()),
+		chargs.Millis("currentEnd", comparison.Window.CurrentEndMs),
+		chargs.Millis("baselineStart", comparison.Window.BaselineStartMs),
 	}
 }
 

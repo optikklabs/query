@@ -43,7 +43,7 @@ func buildNodes(rows []NodeAgg) []ServiceNode {
 			ErrorRate:    errRate,
 			P50LatencyMs: r.P50Ms,
 			P95LatencyMs: r.P95Ms,
-			P99LatencyMs: r.P99Ms,
+			P99LatencyMs: new(r.P99Ms),
 			Health:       classifyHealth(errRate),
 		})
 	}
@@ -67,11 +67,14 @@ func buildEdges(rows []EdgeAgg) []ServiceEdge {
 	return out
 }
 
-func classifyHealth(errRate float64) string {
+func classifyHealth(errRate *float64) string {
+	if errRate == nil {
+		return HealthHealthy
+	}
 	switch {
-	case errRate > unhealthyErrorRate:
+	case *errRate > unhealthyErrorRate:
 		return HealthUnhealthy
-	case errRate > degradedErrorRate:
+	case *errRate > degradedErrorRate:
 		return HealthDegraded
 	default:
 		return HealthHealthy

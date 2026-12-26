@@ -14,6 +14,7 @@ import (
 	"github.com/optikklabs/query/internal/modules/user/shared"
 	contracts "github.com/optikklabs/query/internal/shared/contracts"
 	"github.com/optikklabs/query/internal/shared/errorcode"
+	"github.com/optikklabs/query/internal/shared/nullable"
 )
 
 type Service struct {
@@ -193,7 +194,7 @@ func (s *Service) tenantForUser(ctx context.Context, tenantID int64) (AuthTenant
 		Name: tenant.Name,
 
 		AccountStatus: tenant.AccountStatus,
-		TrialEndsAt:   tenant.TrialEndsAt,
+		TrialEndsAtMs: nullable.TimePtrMs(tenant.TrialEndsAt),
 	}, nil
 }
 

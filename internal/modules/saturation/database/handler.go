@@ -37,9 +37,9 @@ func (h *Handler) GetLatencyBySystem(w http.ResponseWriter, r *http.Request) {
 }
 
 func parseHash(w http.ResponseWriter, r *http.Request) (string, bool) {
-	values := r.URL.Query()["hash"]
+	values := r.URL.Query()["queryHash"]
 	if len(values) != 1 || !queryHashPattern.MatchString(strings.TrimSpace(values[0])) {
-		httputil.RespondErrorWithCause(w, r, http.StatusBadRequest, errorcode.Validation, "hash must be provided once as 16 lowercase hexadecimal characters", nil)
+		httputil.RespondErrorWithCause(w, r, http.StatusBadRequest, errorcode.Validation, "queryHash must be provided once as 16 lowercase hexadecimal characters", nil)
 		return "", false
 	}
 	return values[0], true

@@ -7,6 +7,7 @@ const (
 	Unauthorized        = "UNAUTHORIZED"
 	Forbidden           = "FORBIDDEN"
 	NotFound            = "NOT_FOUND"
+	MethodNotAllowed    = "METHOD_NOT_ALLOWED"
 	Conflict            = "CONFLICT"
 	RateLimited         = "RATE_LIMITED"
 	TrialExpired        = "TRIAL_EXPIRED"

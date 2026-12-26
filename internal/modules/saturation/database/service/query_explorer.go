@@ -40,26 +40,43 @@ func (s *Service) QueryPatterns(
 			CollectionName: row.CollectionName,
 		})
 	})
+	patterns, err := toSlowQueryPatterns(rows)
+	if err != nil {
+		return models.QueryPatternsPage{}, err
+	}
 	return models.QueryPatternsPage{
-		Results:  toSlowQueryPatterns(rows),
+		Results:  patterns,
 		PageInfo: pageInfo,
 	}, nil
 }
 
-func toSlowQueryPatterns(rows []repository.PatternRaw) []models.SlowQueryPattern {
+func toSlowQueryPatterns(rows []repository.PatternRaw) ([]models.SlowQueryPattern, error) {
 	out := make([]models.SlowQueryPattern, len(rows))
 	for i, r := range rows {
+		hasData := r.CallCount > 0
+		p50, err := spanstats.FiniteQuantile(r.QS, 0, hasData, "database.patterns.p50Ms")
+		if err != nil {
+			return nil, err
+		}
+		p95, err := spanstats.FiniteQuantile(r.QS, 1, hasData, "database.patterns.p95Ms")
+		if err != nil {
+			return nil, err
+		}
+		p99, err := spanstats.FiniteQuantile(r.QS, 2, hasData, "database.patterns.p99Ms")
+		if err != nil {
+			return nil, err
+		}
 		out[i] = models.SlowQueryPattern{
 			QueryHash:      r.QueryHash,
 			QueryText:      r.QueryText,
 			DBSystem:       r.DBSystem,
 			CollectionName: r.CollectionName,
-			P50Ms:          spanstats.QuantileAt(r.QS, 0),
-			P95Ms:          spanstats.QuantileAt(r.QS, 1),
-			P99Ms:          spanstats.QuantileAt(r.QS, 2),
+			P50Ms:          p50,
+			P95Ms:          p95,
+			P99Ms:          p99,
 			CallCount:      int64(r.CallCount),
 			ErrorCount:     int64(r.ErrorCount),
 		}
 	}
-	return out
+	return out, nil
 }

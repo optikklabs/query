@@ -3,6 +3,7 @@ package scores
 import (
 	"net/http"
 
+	"github.com/optikklabs/query/internal/shared/contracts"
 	"github.com/optikklabs/query/internal/shared/httputil"
 )
 
@@ -23,7 +24,7 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondServiceError(w, r, err, "Failed to save score")
 		return
 	}
-	httputil.RespondOK(w, map[string]bool{"ok": true})
+	httputil.RespondOK(w, contracts.OKResponse{OK: true})
 }
 
 func (h *Handler) Summary(w http.ResponseWriter, r *http.Request) {
