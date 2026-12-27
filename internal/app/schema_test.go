@@ -15,13 +15,15 @@ import (
 	"github.com/optikklabs/query/internal/modules/alerting/evaluator"
 	"github.com/optikklabs/query/internal/modules/alerting/shared/models"
 	"github.com/optikklabs/query/internal/modules/alerting/shared/query"
+	"github.com/optikklabs/query/internal/modules/infrastructure/seriesgroup"
 	"github.com/optikklabs/query/internal/modules/ingestion"
 	"github.com/optikklabs/query/internal/modules/llm/overview"
-	"github.com/optikklabs/query/internal/modules/llm/sessions"
+	"github.com/optikklabs/query/internal/modules/llm/scores"
 	logmodels "github.com/optikklabs/query/internal/modules/logs/models"
 	logrepo "github.com/optikklabs/query/internal/modules/logs/repository"
 	logsvc "github.com/optikklabs/query/internal/modules/logs/service"
 	metrics "github.com/optikklabs/query/internal/modules/metrics/explorer"
+	kafka "github.com/optikklabs/query/internal/modules/saturation/kafka/repository"
 	em "github.com/optikklabs/query/internal/modules/services/errors/models"
 	er "github.com/optikklabs/query/internal/modules/services/errors/repository"
 	es "github.com/optikklabs/query/internal/modules/services/errors/service"
@@ -52,6 +54,57 @@ func TestSchemaClickHouse(t *testing.T) {
 		t.Helper()
 		check(t, db.Exec(ctx, s, clickhouse.Named("id", tenant), clickhouse.Named("ts", start/1000)))
 	}
+	t.Run("rates and latest values", func(t *testing.T) {
+		insert(t, `INSERT INTO metrics (tenant_id,timestamp,metric_name,temporality,fingerprint,value,host) VALUES
+ (@id,toDateTime(@ts),'io','Cumulative',55,100,'host'),
+ (@id,toDateTime(@ts)+2,'io','Cumulative',55,110,'host'),
+ (@id,toDateTime(@ts)+4,'io','Cumulative',55,3,'host'),
+ (@id,toDateTime(@ts)+11,'io','Cumulative',55,1000,'host')`)
+		points, err := seriesgroup.NewRepository(db).QuerySeries(ctx, tenant, "host", "host", start+1000, start+11000, seriesgroup.Def{ID: "io", MetricNames: []string{"io"}, LabelSQL: "'disk'", Agg: seriesgroup.Rate})
+		check(t, err)
+		if len(points) != 1 || points[0].Value != 1.3 {
+			t.Fatal(points)
+		}
+		insert(t, `INSERT INTO metrics (tenant_id,timestamp,metric_name,value,attributes) VALUES
+ (@id,toDateTime(@ts)+3,'kafka.consumer_group.members',3,map('messaging.consumer.group.name','g')),
+ (@id,toDateTime(@ts)+2,'kafka.consumer_group.members',9,map('messaging.consumer.group.name','g'))`)
+		groups, err := kafka.NewRepository(db).QueryGroupPartitions(ctx, tenant, start, end, "g")
+		check(t, err)
+		if len(groups) != 1 || groups[0].Members != 3 {
+			t.Fatal(groups)
+		}
+	})
+	t.Run("usage retries and active series", func(t *testing.T) {
+		for _, id := range []string{"one", "two", "one"} {
+			insert(t, `INSERT INTO ingestion_stats (tenant_id,bucket_hour,signal,service,environment,increment_id,record_count) VALUES (@id,toStartOfHour(toDateTime(@ts)),'logs','svc','`+id+`','`+id+`',2)`)
+		}
+		repo := ingestion.NewRepository(db)
+		rows, err := repo.ServiceUsage(ctx, tenant, start-3600000, start, end)
+		check(t, err)
+		if len(rows) != 1 || rows[0].Count != 4 || rows[0].Env != "All environments" {
+			t.Fatal(rows)
+		}
+		counts, err := repo.MetricCardinality(ctx, tenant, start+1000, start+2500)
+		check(t, err)
+		if len(counts) != 3 || counts[0].Count != 2 {
+			t.Fatal(counts)
+		}
+	})
+	t.Run("subsecond rollups", func(t *testing.T) {
+		for _, sample := range []string{
+			"(@id,toDateTime64(@ts,9)+INTERVAL 900 MILLISECOND,'reverse',3),(@id,toDateTime64(@ts,9)+INTERVAL 100 MILLISECOND,'forward',9)",
+			"(@id,toDateTime64(@ts,9)+INTERVAL 100 MILLISECOND,'reverse',9),(@id,toDateTime64(@ts,9)+INTERVAL 900 MILLISECOND,'forward',3)",
+		} {
+			insert(t, "INSERT INTO metrics (tenant_id,timestamp,metric_name,value) VALUES "+sample)
+		}
+		for _, table := range []string{"metrics_1m_v2", "metrics_5m_v2", "metrics_1h_v2"} {
+			var matched uint64
+			check(t, db.QueryRow(ctx, "SELECT count() FROM (SELECT metric_name FROM "+table+" WHERE tenant_id=@id AND metric_name IN ('forward','reverse') GROUP BY metric_name HAVING argMaxMerge(val_last)=3 AND sum(val_count)=2 AND sum(val_sum)=12)", clickhouse.Named("id", tenant)).Scan(&matched))
+			if matched != 2 {
+				t.Fatalf("%s: %d correct series, want 2", table, matched)
+			}
+		}
+	})
 	t.Run("metrics", func(t *testing.T) {
 		insert(t, `INSERT INTO metrics_series (tenant_id,timestamp,metric_name,metric_type,temporality,fingerprint,is_monotonic) VALUES
  (@id,@ts-3600,'counter','Sum','Cumulative',1,true),(@id,@ts,'single','Sum','Cumulative',2,true),
@@ -84,10 +137,15 @@ func TestSchemaClickHouse(t *testing.T) {
 			})
 		}
 		svc := metrics.NewService(metrics.NewRepository(db))
+		names, err := svc.ListMetricNames(ctx, tenant, start, end, "mixed")
+		check(t, err)
+		if len(names) == 0 || !names[0].Incompatible {
+			t.Fatal(names)
+		}
 		if _, err := svc.Query(ctx, tenant, metrics.QueryRequest{StartMs: start, EndMs: end, Queries: []metrics.MetricQuery{{ID: "a", MetricName: "mixed", Aggregation: "sum"}}}); err == nil {
 			t.Fatal("incompatible definitions merged")
 		}
-		names, err := svc.ListMetricNames(ctx, tenant, start, end, "counter")
+		names, err = svc.ListMetricNames(ctx, tenant, start, end, "counter")
 		check(t, err)
 		if len(names) != 1 {
 			t.Fatal(names)
@@ -198,29 +256,45 @@ func TestSchemaClickHouse(t *testing.T) {
 			}
 		}
 	})
-	t.Run("sessions", func(t *testing.T) {
-		insert(t, `INSERT INTO spans (tenant_id,timestamp,trace_id,span_id,is_gen_ai,llm_session_id,gen_ai_operation,gen_ai_prompt,gen_ai_request_model,gen_ai_input_tokens)
- SELECT @id,toDateTime(@ts),toString(number),'s',true,'test','chat',repeat('a',5000),if(number=0,'gpt-4o','unknown'),100 FROM numbers(2)`)
+	t.Run("typed scores", func(t *testing.T) {
+		insert(t, `INSERT INTO llm_scores(tenant_id,timestamp,name,data_type,value,string_value) VALUES
+ (@id,toDateTime(@ts),'same','numeric',2,''),(@id,toDateTime(@ts),'same','numeric',4,''),
+ (@id,toDateTime(@ts),'same','boolean',1,''),(@id,toDateTime(@ts),'same','boolean',0,''),
+ (@id,toDateTime(@ts),'same','categorical',0,'good'),(@id,toDateTime(@ts),'same','categorical',0,'bad')`)
+		result, err := scores.NewService(scores.NewRepository(db), nil).Summary(ctx, tenant, start, end)
+		check(t, err)
+		items := result.Items
+		if len(items) != 3 || items[0].TrueRate == nil || *items[0].TrueRate != 0.5 || items[1].Mean != nil || items[1].Categories["good"] != 1 || items[1].Count != 2 || items[2].Mean == nil || *items[2].Mean != 3 {
+			t.Fatal(items)
+		}
+	})
+	t.Run("llm overview and traces", func(t *testing.T) {
+		insert(t, `INSERT INTO spans (tenant_id,timestamp,trace_id,span_id,is_gen_ai,llm_session_id,gen_ai_operation,gen_ai_prompt,gen_ai_request_model,gen_ai_input_tokens,duration_nano)
+ SELECT @id,toDateTime(@ts),toString(number),'s',true,'test','chat',repeat('a',5000),if(number=0,'gpt-4o','unknown'),100,1001000 FROM numbers(2)`)
 		dashboard, err := overview.NewService(overview.NewRepository(db)).Overview(ctx, tenant, start, end)
 		check(t, err)
 		if dashboard.Current.Cost != nil || dashboard.Current.InputTokens != 200 {
 			t.Fatal(dashboard.Current)
 		}
-		svc := sessions.NewService(sessions.NewRepository(db))
-		first, err := svc.Detail(ctx, tenant, "test", start, end, 1, "")
+		llm := overview.NewService(overview.NewRepository(db))
+		req := overview.TracesQueryRequest{StartMs: start, EndMs: end, Limit: 1, MinDurationMs: new(1.001), MaxDurationMs: new(1.001)}
+		page, err := llm.QueryTraces(ctx, tenant, req)
 		check(t, err)
-		if !first.PageInfo.HasMore || len(first.Turns) != 1 || len(first.Turns[0].UserText) != 4096 || first.Turns[0].Cost == nil {
-			t.Fatal("wrong first page")
+		if !page.PageInfo.HasMore || len(page.Results) != 1 || page.Results[0].TraceID != "1" {
+			t.Fatal(page)
 		}
-		last, err := svc.Detail(ctx, tenant, "test", start, end, 1, first.PageInfo.NextCursor)
+		req.Cursor = page.PageInfo.NextCursor
+		page, err = llm.QueryTraces(ctx, tenant, req)
 		check(t, err)
-		if last.PageInfo.HasMore || last.Turns[0].TraceID != "1" || last.Turns[0].Cost != nil {
-			t.Fatal("wrong last page")
+		if page.PageInfo.HasMore || len(page.Results) != 1 || page.Results[0].TraceID != "0" {
+			t.Fatal(page)
 		}
-		ov, err := svc.Overview(ctx, tenant, start, end)
+		req.Cursor = ""
+		req.Predicates = []overview.TracePredicate{{Field: "cost", Op: "gte", Values: []string{"0"}}, {Field: "sessionId", Op: "eq", Values: []string{"test"}}}
+		filtered, err := llm.QueryTraces(ctx, tenant, req)
 		check(t, err)
-		if ov.Sessions != 1 || ov.AvgCost != nil {
-			t.Fatal(ov)
+		if len(filtered.Results) != 1 || filtered.Results[0].TraceID != "0" || filtered.PageInfo.HasMore {
+			t.Fatal(filtered)
 		}
 	})
 }

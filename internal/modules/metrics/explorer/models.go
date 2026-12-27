@@ -11,12 +11,13 @@ type TagValueResult struct {
 }
 
 type MetricNameEntry struct {
-	Name        string `json:"name"`
-	Type        string `json:"type"`
-	Unit        string `json:"unit,omitempty"`
-	Description string `json:"description,omitempty"`
-	Temporality string `json:"temporality"`
-	IsMonotonic bool   `json:"isMonotonic"`
+	Incompatible bool   `json:"incompatible,omitempty"`
+	Name         string `json:"name"`
+	Type         string `json:"type"`
+	Unit         string `json:"unit,omitempty"`
+	Description  string `json:"description,omitempty"`
+	Temporality  string `json:"temporality"`
+	IsMonotonic  bool   `json:"isMonotonic"`
 }
 
 type TagEntry struct {

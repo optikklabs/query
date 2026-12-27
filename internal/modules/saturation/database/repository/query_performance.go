@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	"github.com/ClickHouse/clickhouse-go/v2"
@@ -16,6 +17,22 @@ const (
 	DefaultSeriesLimit  = 10
 	MaxSeriesLimit      = 100
 )
+
+// The series API requires a nonempty collection key. Reserve "~" for
+// unnamed spans and escape leading tildes so a real name never merges with them.
+func collectionKey(name string) string {
+	if name == "" || strings.HasPrefix(name, "~") {
+		return "~" + name
+	}
+	return name
+}
+
+func collectionName(key string) string {
+	if key == "~" || strings.HasPrefix(key, "~~") {
+		return key[1:]
+	}
+	return key
+}
 
 type CollectionOptionRaw struct {
 	Name       string    `ch:"name"`
@@ -62,7 +79,7 @@ func (r *Repository) GetQueryCatalogue(
 		FROM ` + table + `
 		PREWHERE tenant_id = @tenantID
 		     AND timestamp >= @start AND timestamp < @end
-		WHERE db_system = @dbSystem AND db_name != '' AND query_hash != ''
+		WHERE db_system = @dbSystem AND query_hash != ''
 		GROUP BY db_name
 		ORDER BY call_count DESC, name ASC`
 	var collections []CollectionOptionRaw
@@ -80,7 +97,7 @@ func (r *Repository) GetQueryCatalogue(
 		FROM ` + table + `
 		PREWHERE tenant_id = @tenantID
 		     AND timestamp >= @start AND timestamp < @end
-		WHERE db_system = @dbSystem AND db_name != '' AND query_hash != ''
+		WHERE db_system = @dbSystem AND query_hash != ''
 		GROUP BY query_hash
 		ORDER BY call_count DESC, query_hash ASC
 		LIMIT @queryLimit`
@@ -88,6 +105,12 @@ func (r *Repository) GetQueryCatalogue(
 	if err := dbutil.SelectCH(dbutil.OverviewCtx(ctx), r.db, "queryperformance.GetQueries", &queries, queriesQuery,
 		append(baseArgs, clickhouse.Named("queryLimit", uint64(MaxCatalogueQueries)))...); err != nil {
 		return nil, nil, err
+	}
+	for i := range collections {
+		collections[i].Name = collectionKey(collections[i].Name)
+	}
+	for i := range queries {
+		queries[i].CollectionName = collectionKey(queries[i].CollectionName)
 	}
 	return collections, queries, nil
 }
@@ -100,7 +123,7 @@ func (r *Repository) GetRankedQueries(
 ) ([]RankedQueryRaw, bool, error) {
 	table := timebucket.SpanStatsRollup(startMs, endMs)
 	scopeWhere := " AND db_name = @collection"
-	scopeArg := clickhouse.Named("collection", collection)
+	scopeArg := clickhouse.Named("collection", collectionName(collection))
 	if queryHash != "" {
 		scopeWhere = " AND query_hash = @queryHash"
 		scopeArg = clickhouse.Named("queryHash", queryHash)
@@ -131,6 +154,9 @@ func (r *Repository) GetRankedQueries(
 	if truncated {
 		rows = rows[:limit]
 	}
+	for i := range rows {
+		rows[i].CollectionName = collectionKey(rows[i].CollectionName)
+	}
 	return rows, truncated, nil
 }
 
@@ -150,7 +176,7 @@ func (r *Repository) GetQuerySeriesPoints(
 	)
 	if collection != "" {
 		collectionWhere = " AND db_name = @collection"
-		args = append(args, clickhouse.Named("collection", collection))
+		args = append(args, clickhouse.Named("collection", collectionName(collection)))
 	}
 	query := `
 		SELECT ` + timebucket.DisplayGrainSQL(endMs-startMs) + ` AS bucket_at,

@@ -3,11 +3,16 @@ package ingestion
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"golang.org/x/sync/errgroup"
 )
 
 func (s *Service) Overview(ctx context.Context, tenantID, startMs, endMs int64) (OverviewResponse, error) {
+	const hourMs = int64(time.Hour / time.Millisecond)
+	receiptStartMs := startMs - startMs%hourMs
+	receiptEndMs := (endMs + hourMs - 1) / hourMs * hourMs
+	priorStartMs := receiptStartMs - (receiptEndMs - receiptStartMs)
 	var (
 		daily       []signalDateCountRow
 		serviceRows []serviceUsageRow
@@ -18,14 +23,14 @@ func (s *Service) Overview(ctx context.Context, tenantID, startMs, endMs int64) 
 	g, groupCtx := errgroup.WithContext(ctx)
 	g.Go(func() error {
 		var err error
-		daily, err = s.repo.DailySignals(groupCtx, tenantID, startMs, endMs)
+		daily, err = s.repo.DailySignals(groupCtx, tenantID, receiptStartMs, receiptEndMs)
 		return wrapOverviewError("daily usage", err)
 	})
 	g.Go(func() error {
 		var err error
-		window := endMs - startMs
+
 		serviceRows, err = s.repo.ServiceUsage(
-			groupCtx, tenantID, startMs-window, startMs, endMs,
+			groupCtx, tenantID, priorStartMs, receiptStartMs, receiptEndMs,
 		)
 		return wrapOverviewError("service usage", err)
 	})
@@ -57,6 +62,7 @@ func (s *Service) Overview(ctx context.Context, tenantID, startMs, endMs int64) 
 	}
 
 	return OverviewResponse{
+		ReceiptStartMs: receiptStartMs, ReceiptEndMs: receiptEndMs, PriorReceiptStartMs: priorStartMs,
 		Summary:             s.summaryFromUsage(axis, aligned, active, top, endMs),
 		Cost:                s.costFromUsage(aligned, endMs),
 		TimeseriesByType:    timeseriesByType(axis, aligned),

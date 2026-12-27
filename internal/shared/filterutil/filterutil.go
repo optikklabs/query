@@ -2,6 +2,7 @@ package filterutil
 
 import (
 	"fmt"
+	"math"
 	"regexp"
 	"strconv"
 	"strings"
@@ -35,6 +36,32 @@ func ValidateTimeRange(startMs, endMs int64) error {
 	return nil
 }
 
+func validateDurationMs(name string, v *float64) error {
+	if v == nil {
+		return nil
+	}
+	ns := math.Round(*v * 1e6)
+	if math.IsNaN(*v) || math.IsInf(*v, 0) || *v < 0 || ns >= 1<<52 || ns/1e6 != *v {
+		return errorcode.ValidationError{Msg: name + " must resolve to whole nanoseconds in [0, 2^52)"}
+	}
+	return nil
+}
+
+func ValidateDurationBounds(minMs, maxMs *float64) error {
+	if err := validateDurationMs("minDurationMs", minMs); err != nil {
+		return err
+	}
+	if err := validateDurationMs("maxDurationMs", maxMs); err != nil {
+		return err
+	}
+	if minMs != nil && maxMs != nil && *minMs > *maxMs {
+		return errorcode.ValidationError{Msg: "minDurationMs must not exceed maxDurationMs"}
+	}
+	return nil
+}
+
+var decimalNumber = regexp.MustCompile(`^[+-]?(\d+([.]\d*)?|[.]\d+)([eE][+-]?\d+)?$`)
+
 func ValidateAttrs(attrs []AttrFilter) error {
 	for _, af := range attrs {
 		if strings.TrimSpace(af.Key) == "" {
@@ -45,7 +72,7 @@ func ValidateAttrs(attrs []AttrFilter) error {
 		}
 		switch af.Op {
 		case "gt", "gte", "lt", "lte":
-			if _, err := strconv.ParseFloat(af.Value, 64); err != nil {
+			if v, err := strconv.ParseFloat(af.Value, 64); !decimalNumber.MatchString(af.Value) || err != nil || math.IsNaN(v) || math.IsInf(v, 0) {
 				return errorcode.ValidationError{Msg: fmt.Sprintf("attribute %q: op %q requires a numeric value", af.Key, af.Op)}
 			}
 		case "regex":

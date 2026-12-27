@@ -2,6 +2,8 @@ package overview
 
 import (
 	"context"
+	"math"
+	"strings"
 
 	"golang.org/x/sync/errgroup"
 
@@ -10,14 +12,53 @@ import (
 	"github.com/optikklabs/query/internal/shared/spanstats"
 )
 
+func inferProvider(vendor, model string) string {
+	m := strings.ToLower(model)
+	switch {
+	case strings.HasPrefix(m, "claude"):
+		return "anthropic"
+	case strings.HasPrefix(m, "gpt"), strings.HasPrefix(m, "o1"), strings.HasPrefix(m, "o3"), strings.HasPrefix(m, "o4"), strings.HasPrefix(m, "text-embedding"):
+		return "openai"
+	case strings.HasPrefix(m, "gemini"):
+		return "gcp.vertex_ai"
+	default:
+		return vendor
+	}
+}
+
+func finitePtr(p *float64) *float64 {
+	if p == nil || math.IsNaN(*p) || math.IsInf(*p, 0) {
+		return nil
+	}
+	return p
+}
+
 func (s *Service) Models(ctx context.Context, tenantID, startMs, endMs int64) (contracts.ItemsResponse[ModelUsage], error) {
-	rows, err := s.repo.ModelUsage(ctx, tenantID, startMs, endMs)
-	if err != nil {
+	var (
+		rows       []modelUsageRow
+		traceStats []modelTraceStatsRow
+	)
+	g, groupCtx := errgroup.WithContext(ctx)
+	g.Go(func() error {
+		var err error
+		rows, err = s.repo.ModelUsage(groupCtx, tenantID, startMs, endMs)
+		return wrapLLMError("model usage", err)
+	})
+	g.Go(func() error {
+		var err error
+		traceStats, err = s.repo.ModelTraceStats(groupCtx, tenantID, startMs, endMs)
+		return wrapLLMError("model trace stats", err)
+	})
+	if err := g.Wait(); err != nil {
 		return contracts.ItemsResponse[ModelUsage]{}, err
+	}
+	statsByModel := make(map[string]modelTraceStatsRow, len(traceStats))
+	for _, ts := range traceStats {
+		statsByModel[ts.Model] = ts
 	}
 	models := make([]ModelUsage, len(rows))
 	for i, r := range rows {
-		hasData := r.Traces > 0
+		hasData := r.LLMCalls > 0
 		p50, err := spanstats.FiniteQuantile(r.QS, 0, hasData, "llm.models.p50Ms")
 		if err != nil {
 			return contracts.ItemsResponse[ModelUsage]{}, err
@@ -26,15 +67,26 @@ func (s *Service) Models(ctx context.Context, tenantID, startMs, endMs int64) (c
 		if err != nil {
 			return contracts.ItemsResponse[ModelUsage]{}, err
 		}
+		p99, err := spanstats.FiniteQuantile(r.QS, 2, hasData, "llm.models.p99Ms")
+		if err != nil {
+			return contracts.ItemsResponse[ModelUsage]{}, err
+		}
+		ts := statsByModel[r.Model]
 		models[i] = ModelUsage{
-			Model:        r.Model,
-			Vendor:       r.Vendor,
-			Traces:       r.Traces,
-			InputTokens:  r.InputTokens,
-			OutputTokens: r.OutputTokens,
-			P50Ms:        p50,
-			P95Ms:        p95,
-			Cost:         r.Cost,
+			Model:              r.Model,
+			Vendor:             r.Vendor,
+			Provider:           inferProvider(r.Vendor, r.Model),
+			Traces:             ts.Traces,
+			LLMCalls:           r.LLMCalls,
+			ErrorCount:         r.ErrorCount,
+			ErrorRate:          metrics.Percentage(r.ErrorCount, r.LLMCalls),
+			InputTokens:        r.InputTokens,
+			OutputTokens:       r.OutputTokens,
+			OutputTokensPerSec: finitePtr(ts.TokensPerSec),
+			P50Ms:              p50,
+			P95Ms:              p95,
+			P99Ms:              p99,
+			Cost:               r.Cost,
 		}
 	}
 	return contracts.ItemsResponse[ModelUsage]{Items: models}, nil
@@ -68,30 +120,50 @@ func (s *Service) Overview(ctx context.Context, tenantID, startMs, endMs int64) 
 
 	var resp OverviewResponse
 	for _, w := range windows {
-		hasData := w.TotalSpans > 0
-		p50, err := spanstats.FiniteQuantile(w.QS, 0, hasData, "llm.overview.p50Ms")
+		hasLLM := w.LLMSpans > 0
+		hasAgent := w.AgentSpans > 0
+		p50, err := spanstats.FiniteQuantile(w.QS, 0, hasLLM, "llm.overview.p50Ms")
 		if err != nil {
 			return OverviewResponse{}, err
 		}
-		p95, err := spanstats.FiniteQuantile(w.QS, 1, hasData, "llm.overview.p95Ms")
+		p95, err := spanstats.FiniteQuantile(w.QS, 1, hasLLM, "llm.overview.p95Ms")
 		if err != nil {
 			return OverviewResponse{}, err
 		}
-		p99, err := spanstats.FiniteQuantile(w.QS, 2, hasData, "llm.overview.p99Ms")
+		p99, err := spanstats.FiniteQuantile(w.QS, 2, hasLLM, "llm.overview.p99Ms")
+		if err != nil {
+			return OverviewResponse{}, err
+		}
+		agentP50, err := spanstats.FiniteQuantile(w.AgentQS, 0, hasAgent, "llm.overview.agentP50Ms")
+		if err != nil {
+			return OverviewResponse{}, err
+		}
+		agentP95, err := spanstats.FiniteQuantile(w.AgentQS, 1, hasAgent, "llm.overview.agentP95Ms")
+		if err != nil {
+			return OverviewResponse{}, err
+		}
+		agentP99, err := spanstats.FiniteQuantile(w.AgentQS, 2, hasAgent, "llm.overview.agentP99Ms")
 		if err != nil {
 			return OverviewResponse{}, err
 		}
 		win := OverviewWindow{
 			LLMSpans:     w.LLMSpans,
 			ToolSpans:    w.ToolSpans,
+			AgentSpans:   w.AgentSpans,
 			TotalSpans:   w.TotalSpans,
+			ErrorSpans:   w.ErrorSpans,
 			InputTokens:  w.InputTokens,
 			OutputTokens: w.OutputTokens,
 			ErrorRate:    metrics.Percentage(w.ErrorSpans, w.TotalSpans),
 			P50Ms:        p50,
 			P95Ms:        p95,
 			P99Ms:        p99,
+			AgentP50Ms:   agentP50,
+			AgentP95Ms:   agentP95,
+			AgentP99Ms:   agentP99,
 			Cost:         w.Cost,
+			KnownCost:    w.KnownCost,
+			UnpricedRows: w.UnpricedRows,
 		}
 		if w.IsCurrent == 1 {
 			resp.Current = win
@@ -119,20 +191,44 @@ func transposeOverviewSeries(rows []overviewSeriesRow) (OverviewSeries, error) {
 		TimestampsMs: make([]int64, len(rows)),
 		LLMSpans:     make([]uint64, len(rows)),
 		ToolSpans:    make([]uint64, len(rows)),
+		InputTokens:  make([]uint64, len(rows)),
+		OutputTokens: make([]uint64, len(rows)),
 		ErrorRate:    make([]*float64, len(rows)),
+		P50Ms:        make([]*float64, len(rows)),
 		P95Ms:        make([]*float64, len(rows)),
+		P99Ms:        make([]*float64, len(rows)),
+		AgentP95Ms:   make([]*float64, len(rows)),
 		Cost:         make([]*float64, len(rows)),
 	}
 	for i, r := range rows {
-		p95, err := spanstats.FiniteQuantile(r.QS, 1, r.TotalSpans > 0, "llm.overview.series.p95Ms")
+		hasLLM := r.LLMSpans > 0
+		hasAgent := r.AgentSpans > 0
+		p50, err := spanstats.FiniteQuantile(r.QS, 0, hasLLM, "llm.overview.series.p50Ms")
+		if err != nil {
+			return OverviewSeries{}, err
+		}
+		p95, err := spanstats.FiniteQuantile(r.QS, 1, hasLLM, "llm.overview.series.p95Ms")
+		if err != nil {
+			return OverviewSeries{}, err
+		}
+		p99, err := spanstats.FiniteQuantile(r.QS, 2, hasLLM, "llm.overview.series.p99Ms")
+		if err != nil {
+			return OverviewSeries{}, err
+		}
+		agentP95, err := spanstats.FiniteQuantile(r.AgentQS, 1, hasAgent, "llm.overview.series.agentP95Ms")
 		if err != nil {
 			return OverviewSeries{}, err
 		}
 		out.TimestampsMs[i] = r.BucketAt.UnixMilli()
 		out.LLMSpans[i] = r.LLMSpans
 		out.ToolSpans[i] = r.ToolSpans
+		out.InputTokens[i] = r.InputTokens
+		out.OutputTokens[i] = r.OutputTokens
 		out.ErrorRate[i] = metrics.Percentage(r.ErrorSpans, r.TotalSpans)
+		out.P50Ms[i] = p50
 		out.P95Ms[i] = p95
+		out.P99Ms[i] = p99
+		out.AgentP95Ms[i] = agentP95
 		out.Cost[i] = r.Cost
 	}
 	return out, nil

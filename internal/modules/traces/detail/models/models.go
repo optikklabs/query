@@ -87,6 +87,7 @@ func (r RelatedTrace) MarshalJSON() ([]byte, error) {
 }
 
 type SpanListItem struct {
+	StartOffsetMs float64   `json:"startOffsetMs"`
 	SpanID        string    `json:"spanId"        ch:"span_id"`
 	ParentSpanID  string    `json:"parentSpanId" ch:"parent_span_id"`
 	TraceID       string    `json:"traceId"       ch:"trace_id"`

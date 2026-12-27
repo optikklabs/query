@@ -6,7 +6,7 @@ import (
 	"github.com/ClickHouse/clickhouse-go/v2"
 
 	"github.com/optikklabs/query/internal/shared/chargs"
-	"github.com/optikklabs/query/internal/shared/errorcode"
+
 	"github.com/optikklabs/query/internal/shared/filterutil"
 )
 
@@ -26,7 +26,7 @@ type Filters struct {
 	Statuses        []string `json:"statuses,omitempty"`
 	Environments    []string `json:"environments,omitempty"`
 	PeerServices    []string `json:"peerServices,omitempty"`
-	ExceptionType   []string `json:"exceptionTypes,omitempty"`
+	ExceptionTypes  []string `json:"exceptionTypes,omitempty"`
 	TraceID         string   `json:"traceId,omitempty"`
 	MinDurationMs   *float64 `json:"minDurationMs,omitempty"`
 	MaxDurationMs   *float64 `json:"maxDurationMs,omitempty"`
@@ -42,29 +42,12 @@ type Filters struct {
 	Attributes []AttrFilter `json:"attributes,omitempty"`
 }
 
-func validateDurationMs(name string, v *float64) error {
-	if v == nil {
-		return nil
-	}
-	ns := math.Round(*v * 1e6)
-	if math.IsNaN(*v) || math.IsInf(*v, 0) || *v < 0 || ns > float64(math.MaxUint64) {
-		return errorcode.ValidationError{Msg: name + " must be a non-negative finite duration in milliseconds"}
-	}
-	return nil
-}
-
 func (f *Filters) Validate() error {
 	if err := filterutil.ValidateTimeRange(f.StartMs, f.EndMs); err != nil {
 		return err
 	}
-	if err := validateDurationMs("minDurationMs", f.MinDurationMs); err != nil {
+	if err := filterutil.ValidateDurationBounds(f.MinDurationMs, f.MaxDurationMs); err != nil {
 		return err
-	}
-	if err := validateDurationMs("maxDurationMs", f.MaxDurationMs); err != nil {
-		return err
-	}
-	if f.MinDurationMs != nil && f.MaxDurationMs != nil && *f.MinDurationMs > *f.MaxDurationMs {
-		return errorcode.ValidationError{Msg: "minDurationMs must not exceed maxDurationMs"}
 	}
 	return filterutil.ValidateAttrs(f.Attributes)
 }
@@ -137,7 +120,7 @@ func BuildClauses(f Filters) Clauses {
 		filterutil.InClause{Column: "response_status_code", Bind: "httpStatuses", Values: f.HTTPStatuses},
 		filterutil.InClause{Column: "status_code_string", Bind: "statuses", Values: f.Statuses},
 		filterutil.InClause{Column: "peer_service", Bind: "peerServices", Values: f.PeerServices},
-		filterutil.InClause{Column: "exception_type", Bind: "exceptionTypes", Values: f.ExceptionType},
+		filterutil.InClause{Column: "exception_type", Bind: "exceptionTypes", Values: f.ExceptionTypes},
 	)
 
 	c.Args = filterutil.AppendIn(&c.Root, c.Args,

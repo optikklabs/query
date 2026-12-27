@@ -1,8 +1,6 @@
 package app
 
 import (
-	"github.com/optikklabs/query/internal/infra/llmproviders"
-
 	alerting_evaluator "github.com/optikklabs/query/internal/modules/alerting/evaluator"
 	alerting_monitors "github.com/optikklabs/query/internal/modules/alerting/monitors"
 	alerting_notifications "github.com/optikklabs/query/internal/modules/alerting/notifications"
@@ -11,15 +9,8 @@ import (
 	"github.com/optikklabs/query/internal/modules/deployments"
 	"github.com/optikklabs/query/internal/modules/infrastructure"
 	ingestion "github.com/optikklabs/query/internal/modules/ingestion"
-	llm_datasets "github.com/optikklabs/query/internal/modules/llm/datasets"
-	llm_evaluators "github.com/optikklabs/query/internal/modules/llm/evaluators"
 	llm_overview "github.com/optikklabs/query/internal/modules/llm/overview"
-	llm_playground "github.com/optikklabs/query/internal/modules/llm/playground"
-	llm_prompts "github.com/optikklabs/query/internal/modules/llm/prompts"
-	llm_providerkeys "github.com/optikklabs/query/internal/modules/llm/providerkeys"
 	llm_scores "github.com/optikklabs/query/internal/modules/llm/scores"
-	llm_sessions "github.com/optikklabs/query/internal/modules/llm/sessions"
-	llm_users "github.com/optikklabs/query/internal/modules/llm/users"
 	"github.com/optikklabs/query/internal/modules/logs"
 	metrics_explorer "github.com/optikklabs/query/internal/modules/metrics/explorer"
 	saturation_database "github.com/optikklabs/query/internal/modules/saturation/database"
@@ -44,9 +35,6 @@ func configuredModules(infraDeps *Infra) []Module {
 	tenantService := user_tenant.NewService(user_tenant.NewRepository(infraDeps.DB), infraDeps.Config.Ingestion)
 	usersService := user_users.NewService(user_users.NewRepository(infraDeps.DB), authService)
 
-	providerKeySvc := llm_providerkeys.NewService(llm_providerkeys.NewRepository(infraDeps.DB), infraDeps.SecretBox)
-	llmProviders := llmproviders.NewRegistry()
-
 	return []Module{
 		deployments.NewModule(ch),
 		logs.NewModule(ch),
@@ -55,13 +43,6 @@ func configuredModules(infraDeps *Infra) []Module {
 		ingestion.NewModule(ch, infraDeps.Config.Billing),
 		llm_overview.NewModule(ch),
 		llm_scores.NewModule(ch, llm_scores.NewHTTPScoreWriter(infraDeps.Config.Ingestion.InternalURL, infraDeps.Config.Ingestion.InternalToken)),
-		llm_sessions.NewModule(ch),
-		llm_users.NewModule(ch),
-		llm_prompts.NewModule(infraDeps.DB),
-		llm_datasets.NewModule(infraDeps.DB, providerKeySvc, llmProviders),
-		llm_evaluators.NewModule(infraDeps.DB, ch),
-		llm_providerkeys.NewModule(providerKeySvc),
-		llm_playground.NewModule(providerKeySvc, llmProviders),
 		services_errors.NewModule(ch),
 		services_redfleet.NewModule(ch),
 		saturation_database.NewModule(ch),

@@ -41,25 +41,34 @@ func NewRepository(db clickhouse.Conn) *Repository {
 func (r *Repository) QuerySeries(
 	ctx context.Context, tenantID int64, scopeCol, scopeVal string, startMs, endMs int64, def Def,
 ) ([]Point, error) {
-	valueExpr := "if(sum(val_count) = 0, 0, sum(val_sum) / sum(val_count))"
+	grain := timebucket.DisplayGrainSQL(endMs - startMs)
+	// Resolve counter resets per series before combining series or time buckets.
+	source := ` FROM optikk.metrics
+ PREWHERE tenant_id=@tenantID AND metric_name IN @metricNames
+ AND timestamp>=@start AND timestamp<@end AND ` + scopeCol + `=@scopeVal`
+	query := `SELECT ` + grain + ` AS time_bucket, ` + def.LabelSQL + ` AS series,
+ avg(value) AS value` + source
+	readStart := startMs
 	if def.Agg == Rate {
-		valueExpr = "sum(if(temporality = 'Delta', val_sum, greatest(val_max - val_min, 0))) / @bucketGrainSec"
+		readStart -= time.Hour.Milliseconds()
+		query = `WITH samples AS (
+ SELECT fingerprint,timestamp,temporality,` + def.LabelSQL + ` AS series,max(value) AS reading` + source + `
+ GROUP BY fingerprint,timestamp,temporality,series
+ ), changes AS (
+ SELECT timestamp,series,temporality,row_number() OVER win AS idx,
+ if(temporality='Delta' OR reading < lagInFrame(reading) OVER win, reading, reading-lagInFrame(reading) OVER win) AS delta
+ FROM samples WINDOW win AS (PARTITION BY fingerprint ORDER BY timestamp ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW))
+ SELECT ` + grain + ` AS time_bucket,series,
+ sum(delta)*1000 / (least(toUnixTimestamp64Milli(@end),toInt64(toUnixTimestamp(time_bucket))*1000+@bucketGrainSec*1000)
+ - greatest(toUnixTimestamp64Milli(@displayStart),toInt64(toUnixTimestamp(time_bucket))*1000)) AS value
+ FROM changes WHERE timestamp>=@displayStart AND (temporality='Delta' OR idx>1)`
 	}
-
-	query := `
-		SELECT ` + timebucket.DisplayGrainSQL(endMs-startMs) + ` AS time_bucket,
-		       ` + def.LabelSQL + ` AS series,
-		       ` + valueExpr + ` AS value
-		FROM ` + timebucket.MetricsRollup(startMs, endMs) + `
-		PREWHERE tenant_id     = @tenantID
-		     AND metric_name IN @metricNames
-		     AND timestamp >= @start AND timestamp < @end
-		     AND ` + scopeCol + ` = @scopeVal
-		GROUP BY time_bucket, series
-		ORDER BY time_bucket ASC, series ASC`
-
-	args := chargs.WithMetricNames(chargs.RangeArgs(tenantID, startMs, endMs), def.MetricNames)
-	args = timebucket.WithBucketGrainSec(args, startMs, endMs)
+	query += ` GROUP BY time_bucket,series ORDER BY time_bucket,series`
+	args := chargs.WithMetricNames(chargs.RangeArgs(tenantID, readStart, endMs), def.MetricNames)
+	if def.Agg == Rate {
+		args = timebucket.WithBucketGrainSec(args, startMs, endMs)
+		args = append(args, chargs.Millis("displayStart", startMs))
+	}
 	args = append(args, clickhouse.Named("scopeVal", scopeVal))
 	var rows []Point
 	err := dbutil.SelectCH(dbutil.OverviewCtx(ctx), r.db, "seriesgroup.QuerySeries."+scopeCol,

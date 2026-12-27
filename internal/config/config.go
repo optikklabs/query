@@ -20,7 +20,6 @@ type Config struct {
 	ClickHouse  ClickHouseConfig `yaml:"clickhouse"`
 	Auth        AuthConfig       `yaml:"auth"`
 	Email       EmailConfig      `yaml:"email"`
-	LLM         LLMConfig        `yaml:"llm"`
 	Ingestion   IngestionConfig  `yaml:"ingestion"`
 	Billing     BillingConfig    `yaml:"billing"`
 }
@@ -201,8 +200,6 @@ func setDefaults(v *viper.Viper) {
 	v.SetDefault("email.resend_api_key", "")
 	v.SetDefault("email.from", "")
 	v.SetDefault("email.verify_base_url", "")
-
-	v.SetDefault("llm.key_encryption_key", "")
 
 	v.SetDefault("ingestion.public_grpc_endpoint", "ingest.optikk.in:4317")
 	v.SetDefault("ingestion.public_http_endpoint", "https://ingest.optikk.in:4318")

@@ -28,17 +28,23 @@ func (s *Service) ListMetricNames(ctx context.Context, tenantID, startMs, endMs 
 	}
 	out := make([]MetricNameEntry, len(rows))
 	for i, row := range rows {
+		if row.Variants > 1 {
+			row.Unit = ""
+			row.Temporality = ""
+			row.IsMonotonic = false
+		}
 		metricType := metricquery.NormalizeType(row.MetricType)
 		if metricType == "" {
 			return nil, fmt.Errorf("unsupported metric type %q", row.MetricType)
 		}
 		out[i] = MetricNameEntry{
-			Name:        row.MetricName,
-			Type:        metricType,
-			Unit:        row.Unit,
-			Description: row.Description,
-			Temporality: row.Temporality,
-			IsMonotonic: row.IsMonotonic,
+			Incompatible: row.Variants > 1,
+			Name:         row.MetricName,
+			Type:         metricType,
+			Unit:         row.Unit,
+			Description:  row.Description,
+			Temporality:  row.Temporality,
+			IsMonotonic:  row.IsMonotonic,
 		}
 	}
 	return out, nil

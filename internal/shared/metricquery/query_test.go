@@ -58,7 +58,7 @@ func TestRetentionAndPartialBuckets(t *testing.T) {
 		step       string
 		days       int
 		cumulative bool
-	}{{"1m", 7, false}, {"5m", 14, false}, {"15m", 14, false}, {"1h", 30, false}, {"1d", 30, false}, {"1m", 2, true}} {
+	}{{"1m", 7, false}, {"5m", 14, false}, {"15m", 14, false}, {"1h", 30, false}, {"1d", 30, false}, {"1m", 30, true}} {
 		f := Filters{StartMs: now.AddDate(0, 0, -tc.days-1).UnixMilli(), EndMs: now.UnixMilli(), Step: tc.step, Cumulative: tc.cumulative}
 		if f.PrepareWindow(now) == nil {
 			t.Fatalf("expired data accepted: %+v", tc)
@@ -69,7 +69,7 @@ func TestRetentionAndPartialBuckets(t *testing.T) {
 		t.Fatal(err, f)
 	}
 	f.StartMs -= 3 * 86400000
-	if err := f.PrepareWindow(now); err != nil || f.raw || f.StartMs != f.EndMs-3*86400000 {
+	if err := f.PrepareWindow(now); err != nil || !f.raw || f.StartMs != f.EndMs-3*86400000-45000 {
 		t.Fatal(err, f)
 	}
 }

@@ -61,6 +61,9 @@ func mapExplicitEvents(rows []spanEventRow) ([]models.SpanEvent, map[string]bool
 	events := make([]models.SpanEvent, 0, len(rows))
 	seenException := make(map[string]bool, len(rows))
 	for _, row := range rows {
+		if row.Event.TimeUnixNano == 0 || row.Event.TimeUnixNano > 1<<63-1 {
+			continue
+		}
 		if row.Event.Name == "exception" {
 			seenException[row.SpanID] = true
 		}

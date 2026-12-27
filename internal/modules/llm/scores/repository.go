@@ -32,25 +32,23 @@ const traceLookbackMs = int64(30 * 24 * time.Hour / time.Millisecond)
 
 // LookupTraceContext copies the scored trace's service, environment,
 // session and user onto the score; sql.ErrNoRows means no such trace.
-func (r *Repository) LookupTraceContext(ctx context.Context, tenantID int64, traceID string) (scoreContext, error) {
+func (r *Repository) LookupTraceContext(ctx context.Context, tenantID int64, traceID, spanID string) (scoreContext, error) {
 	nowMs := time.Now().UnixMilli()
 	query := `
-		SELECT argMax(service, (timestamp, span_id)) AS service_any,
-		       argMax(environment, (timestamp, span_id)) AS environment_any,
-		       argMaxIf(llm_session_id, (timestamp, span_id), llm_session_id != '') AS session_id,
-		       argMaxIf(llm_user_id, (timestamp, span_id), llm_user_id != '') AS user_id
-		FROM optikk.spans
-		PREWHERE tenant_id = @tenantID
-		     AND timestamp >= @start AND timestamp < @end
-		     AND trace_id = @traceID
-		HAVING count() > 0`
+		SELECT service AS service_any, environment AS environment_any,
+ llm_session_id AS session_id,llm_user_id AS user_id
+ FROM optikk.spans
+ PREWHERE tenant_id=@tenantID AND timestamp>=@start AND timestamp<@end
+ AND trace_id=@traceID
+ WHERE @targetSpan='' OR span_id=@targetSpan
+ ORDER BY is_root DESC, timestamp ASC, span_id ASC LIMIT 1`
 	var row struct {
 		Service     string `ch:"service_any"`
 		Environment string `ch:"environment_any"`
 		SessionID   string `ch:"session_id"`
 		UserID      string `ch:"user_id"`
 	}
-	args := append(chargs.RangeArgs(tenantID, nowMs-traceLookbackMs, nowMs), clickhouse.Named("traceID", traceID))
+	args := append(chargs.RangeArgs(tenantID, nowMs-traceLookbackMs, nowMs), clickhouse.Named("traceID", traceID), clickhouse.Named("targetSpan", spanID))
 	if err := dbutil.QueryRowCH(dbutil.ExplorerCtx(ctx), r.db, "llm.scores.LookupTraceContext", &row, query, args...); err != nil {
 		return scoreContext{}, err
 	}
@@ -62,12 +60,12 @@ func (r *Repository) LookupTraceContext(ctx context.Context, tenantID int64, tra
 
 func (r *Repository) Summary(ctx context.Context, tenantID, startMs, endMs int64) ([]summaryRow, error) {
 	query := `
-		SELECT name, argMax(data_type, (timestamp, trace_id, span_id)) AS data_type,
+		SELECT name, data_type, if(data_type = 'categorical', string_value, '') AS category,
 		       count() AS cnt, avg(value) AS mean
 		FROM ` + scoresTable + `
 		PREWHERE tenant_id = @tenantID AND timestamp >= @start AND timestamp < @end
-		GROUP BY name
-		ORDER BY cnt DESC, name ASC`
+		GROUP BY name, data_type, category
+		ORDER BY sum(cnt) OVER (PARTITION BY name, data_type) DESC, name, data_type, category`
 	var rows []summaryRow
 	err := dbutil.SelectCH(dbutil.OverviewCtx(ctx), r.db, "llm.scores.Summary", &rows, query,
 		chargs.RangeArgs(tenantID, startMs, endMs)...)

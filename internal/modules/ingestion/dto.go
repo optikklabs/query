@@ -113,6 +113,9 @@ type ServicesResponse struct {
 }
 
 type OverviewResponse struct {
+	ReceiptStartMs      int64              `json:"receiptStartMs"`
+	ReceiptEndMs        int64              `json:"receiptEndMs"`
+	PriorReceiptStartMs int64              `json:"priorReceiptStartMs"`
 	Summary             SummaryResponse    `json:"summary"`
 	Cost                CostResponse       `json:"cost"`
 	TimeseriesByType    TimeseriesResponse `json:"timeseriesByType"`

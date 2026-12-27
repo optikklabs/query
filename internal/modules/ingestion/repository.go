@@ -68,7 +68,7 @@ func (r *Repository) DailySignals(ctx context.Context, tenantID, startMs, endMs 
 	query := `
 	SELECT signal, toDate(bucket_hour) AS d,
 	       sum(record_count) AS c, sum(byte_count) AS b
-	FROM optikk.ingestion_stats
+	FROM optikk.ingestion_stats FINAL
 	PREWHERE tenant_id = @tenantID
 	     AND bucket_hour >= toStartOfHour(@start) AND bucket_hour < @end
 	     AND signal IN @signals
@@ -89,9 +89,9 @@ func (r *Repository) ServiceUsage(
 	query := `
 	SELECT if(bucket_hour < toStartOfHour(@currentStart), 'prior', 'current') AS period,
 	       signal, toDate(bucket_hour) AS d, service AS svc,
-	       argMax(environment, (bucket_hour, environment)) AS env, sum(record_count) AS c,
+	       'All environments' AS env, sum(record_count) AS c,
 	       sum(byte_count) AS b
-	FROM optikk.ingestion_stats
+	FROM optikk.ingestion_stats FINAL
 	PREWHERE tenant_id = @tenantID
 	     AND bucket_hour >= toStartOfHour(@start) AND bucket_hour < @end
 	     AND signal IN @signals
@@ -110,7 +110,7 @@ func (r *Repository) MetricCardinality(ctx context.Context, tenantID, startMs, e
 	query := `
 	SELECT metric_name AS name, grouping(metric_name) AS is_total,
 	       uniqExact(fingerprint) AS c
-	FROM optikk.metrics_series
+	FROM optikk.metrics
 	PREWHERE tenant_id = @tenantID AND timestamp >= @start AND timestamp < @end
 	GROUP BY GROUPING SETS ((metric_name), ())
 	ORDER BY is_total DESC, c DESC, name ASC`
@@ -123,8 +123,8 @@ func (r *Repository) MetricCardinality(ctx context.Context, tenantID, startMs, e
 
 func (r *Repository) ServiceTimeseries(ctx context.Context, tenantID, startMs, endMs int64) ([]svcCountRow, error) {
 	query := `
-	SELECT service AS svc, '' AS env, uniqExact(fingerprint) AS c, toUInt64(0) AS b
-	FROM optikk.metrics_series
+	SELECT service AS svc, 'All environments' AS env, uniqExact(fingerprint) AS c, toUInt64(0) AS b
+	FROM optikk.metrics
 	PREWHERE tenant_id = @tenantID AND timestamp >= @start AND timestamp < @end
 	GROUP BY svc
 	ORDER BY c DESC, svc ASC`

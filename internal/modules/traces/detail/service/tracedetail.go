@@ -104,6 +104,7 @@ func toSpanListItems(rows []repository.TraceSpanRow) []models.SpanListItem {
 			DurationMs:    r.DurationMs(),
 			Timestamp:     r.Timestamp,
 			StartMs:       r.Timestamp.UnixMilli(),
+			StartOffsetMs: float64(r.Timestamp.Sub(rows[0].Timestamp)) / 1e6,
 		})
 	}
 	return items

@@ -52,6 +52,33 @@
     "scopeName": "",
     "scopeVersion": ""
   },
+  "scores": [
+    {
+      "name": "quality",
+      "dataType": "numeric",
+      "count": 2,
+      "mean": 3,
+      "trueRate": null
+    },
+    {
+      "name": "quality",
+      "dataType": "boolean",
+      "count": 2,
+      "mean": null,
+      "trueRate": 0.5
+    },
+    {
+      "name": "quality",
+      "dataType": "categorical",
+      "count": 2,
+      "mean": null,
+      "trueRate": null,
+      "categories": {
+        "bad": 1,
+        "good": 1
+      }
+    }
+  ],
   "service": {
     "service": "api",
     "requestCount": 0,

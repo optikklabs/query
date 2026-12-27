@@ -42,7 +42,11 @@ func aggregateServices(logTotals, spanTotals, tsTotals []svcCountRow) map[string
 		}
 	}
 	for _, row := range tsTotals {
-		get(row.Service).timeseries = row.Count
+		a := get(row.Service)
+		a.timeseries = row.Count
+		if a.env == "" {
+			a.env = row.Env
+		}
 	}
 	return services
 }

@@ -24,14 +24,14 @@ type TraceSpanRow struct {
 	ExceptionType    string    `ch:"exception_type"`
 	ExceptionMessage string    `ch:"exception_message"`
 	HasError         bool      `ch:"has_error"`
-	DurationNano     uint64    `ch:"duration_nano"`
+	DurationNs       uint64    `ch:"duration_nano"`
 	Timestamp        time.Time `ch:"timestamp"`
 }
 
 // DurationMs mirrors the duration_nano / 1000000.0 projection the
 // per-endpoint SQL used to compute.
 func (r *TraceSpanRow) DurationMs() float64 {
-	return float64(r.DurationNano) / 1_000_000.0
+	return float64(r.DurationNs) / 1_000_000.0
 }
 
 // ListTraceSpanRows scans a trace's spans once.

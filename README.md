@@ -14,7 +14,7 @@ query/
 │   ├── app/               # Wiring, manifest (manifest.go), router, lifecycle, contract_test.go
 │   ├── config/            # YAML/env config structs
 │   ├── modules/           # API surfaces & workers (1-level domains or <area>/<module>)
-│   ├── infra/             # External clients & middleware (database, cursor, email, llmproviders, metrics, middleware, secretbox, token)
+│   ├── infra/             # External clients & middleware (database, cursor, email, metrics, middleware, token)
 │   └── shared/            # Pure cross-module helpers (chargs, contracts, errorcode, errorgroups, filterutil, httputil, infraconsts, metrics, nullable, spanfilter, spanstats, sqljson, timebucket, topology)
 ├── db/                    # MySQL DDL (numbered SQL, see db/README.md)
 └── contract.json          # Snapshot of routes and ValidAttrOps guarded by TestContractSnapshot
@@ -45,10 +45,8 @@ make run                                 # API/health :19090, metrics :19091
 ```
 
 Configuration is read from `config.yml` (env overrides via the `OPTIKK_` prefix).
-`make run` supplies local-only values for `OPTIKK_AUTH_JWT_SECRET` and
-`OPTIKK_LLM_KEY_ENCRYPTION_KEY` (base64 of 32 bytes, encrypts stored LLM
-provider keys) when the environment does not set them; production must always
-provide its own.
+`make run` supplies a local-only value for `OPTIKK_AUTH_JWT_SECRET` when the
+environment does not set it; production must always provide its own.
 
 ## Commands
 

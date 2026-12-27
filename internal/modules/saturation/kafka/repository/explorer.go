@@ -9,7 +9,6 @@ import (
 	"github.com/optikklabs/query/internal/modules/saturation/kafka/filter"
 	"github.com/optikklabs/query/internal/modules/saturation/kafka/models"
 	"github.com/optikklabs/query/internal/shared/chargs"
-	"github.com/optikklabs/query/internal/shared/timebucket"
 )
 
 // buildFilterArgs binds the window and metric names, plus an optional
@@ -34,15 +33,15 @@ func (r *Repository) QueryTopicThroughput(ctx context.Context, tenantID, startMs
 	query := `
 		SELECT
 		    ` + filter.AttrTopic + ` AS topic,
-		    avgIf(val_sum / nullIf(val_count, 0),
+		    avgIf(value,
 		          metric_name = 'kafka.consumer.bytes_consumed_rate')     AS bytes_per_sec,
-		    maxIf(val_sum / nullIf(val_count, 0),
+		    maxIf(value,
 		          metric_name = 'kafka.consumer.bytes_consumed_total')    AS bytes_total,
-		    avgIf(val_sum / nullIf(val_count, 0),
+		    avgIf(value,
 		          metric_name = 'kafka.consumer.records_consumed_rate')   AS records_per_sec,
-		    maxIf(val_sum / nullIf(val_count, 0),
+		    maxIf(value,
 		          metric_name = 'kafka.consumer.records_consumed_total')  AS records_total
-		FROM ` + timebucket.MetricsRollup(startMs, endMs) + `
+		FROM optikk.metrics
 		PREWHERE tenant_id   = @tenantID
 		     AND metric_name IN @metricNames
 		     AND timestamp >= @start AND timestamp < @end
@@ -64,8 +63,8 @@ func (r *Repository) QueryGroupPartitions(ctx context.Context, tenantID, startMs
 		    ` + filter.AttrConsumerGroup + ` AS consumer_group,
 		    toFloat64(countDistinctIf(fingerprint, metric_name = 'kafka.consumer_group.lag')) AS assigned_partitions,
 		    countDistinctIf(` + filter.AttrTopic + `, ` + filter.AttrTopic + ` != '' AND metric_name = 'kafka.consumer_group.lag') AS topic_count,
-		    argMaxIf(val_max, timestamp, metric_name = 'kafka.consumer_group.members') AS members
-		FROM ` + timebucket.MetricsRollup(startMs, endMs) + `
+		    argMaxIf(value, (timestamp,fingerprint), metric_name = 'kafka.consumer_group.members') AS members
+		FROM optikk.metrics
 		PREWHERE tenant_id   = @tenantID
 		     AND metric_name IN @metricNames
 		     AND timestamp >= @start AND timestamp < @end

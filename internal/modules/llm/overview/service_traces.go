@@ -2,7 +2,7 @@ package overview
 
 import (
 	"context"
-	"math"
+
 	"slices"
 
 	"github.com/optikklabs/query/internal/infra/cursor"
@@ -31,8 +31,8 @@ func (s *Service) QueryTraces(ctx context.Context, tenantID int64, req TracesQue
 	if !slices.Contains(traceStatuses, req.Status) {
 		return TracesQueryResponse{}, errorcode.ValidationError{Msg: "status must be error or ok"}
 	}
-	if math.IsNaN(req.MinDurationMs) || math.IsInf(req.MinDurationMs, 0) || req.MinDurationMs < 0 || math.Round(req.MinDurationMs*1e6) > float64(math.MaxUint64) {
-		return TracesQueryResponse{}, errorcode.ValidationError{Msg: "minDurationMs must be a non-negative finite duration in milliseconds"}
+	if err := filterutil.ValidateDurationBounds(req.MinDurationMs, req.MaxDurationMs); err != nil {
+		return TracesQueryResponse{}, err
 	}
 	limit, err := filterutil.Limit(req.Limit, defaultTracesLimit, maxTracesLimit)
 	if err != nil {
@@ -40,15 +40,15 @@ func (s *Service) QueryTraces(ctx context.Context, tenantID int64, req TracesQue
 	}
 	req.Limit = limit
 	cur, err := cursor.Decode[traceCursor](req.Cursor)
-	if err != nil {
-		return TracesQueryResponse{}, err
+	if err != nil || (cur != nil && (cur.TraceID == "" || cur.SpanID == "" || cur.Timestamp.IsZero())) {
+		return TracesQueryResponse{}, cursor.ErrInvalid
 	}
 	rows, err := s.repo.QueryTraces(ctx, tenantID, req, cur)
 	if err != nil {
 		return TracesQueryResponse{}, err
 	}
 	rows, info := cursor.Paginate(rows, req.Limit, func(r llmTraceRow) string {
-		return cursor.Encode(traceCursor{Timestamp: r.StartTime.UTC(), SpanID: r.SpanID})
+		return cursor.Encode(traceCursor{TraceID: r.TraceID, Timestamp: r.StartTime.UTC(), SpanID: r.SpanID})
 	})
 	results := make([]LLMTrace, len(rows))
 	traceIDs := make([]string, len(rows))
@@ -57,7 +57,7 @@ func (s *Service) QueryTraces(ctx context.Context, tenantID int64, req TracesQue
 		results[i] = LLMTrace{
 			TraceID:       r.TraceID,
 			StartMs:       r.StartTime.UnixMilli(),
-			DurationMs:    float64(r.DurationNano) / 1e6,
+			DurationMs:    float64(r.DurationNs) / 1e6,
 			Service:       r.Service,
 			Operation:     r.Operation,
 			Status:        r.Status,
@@ -69,13 +69,14 @@ func (s *Service) QueryTraces(ctx context.Context, tenantID int64, req TracesQue
 			SessionID:     r.SessionID,
 			Tags:          nullable.OrEmpty(r.Tags),
 			LLMCalls:      r.LLMCalls,
+			ToolCalls:     r.ToolCalls,
 			PromptPreview: r.PromptPreview,
 			InputTokens:   r.InputTokens,
 			OutputTokens:  r.OutputTokens,
 			Cost:          r.Cost,
 		}
 	}
-	scores, err := s.repo.ScoresForTraces(ctx, tenantID, req.StartMs, req.EndMs, traceIDs)
+	scores, err := s.repo.ScoresForTraces(ctx, tenantID, traceIDs)
 	if err != nil {
 		return TracesQueryResponse{}, err
 	}
@@ -100,9 +101,9 @@ func groupScores(rows []traceScoreRow) map[string][]TraceScore {
 			Name:     r.Name,
 			DataType: r.DataType,
 			Value:    r.Value,
-			String:   r.String,
-			Source:   r.Source,
-			Comment:  r.Comment,
+			SpanID:   r.SpanID, StringValue: r.StringValue,
+			Source:  r.Source,
+			Comment: r.Comment,
 		})
 	}
 	return out
@@ -117,7 +118,7 @@ func (s *Service) TraceDetail(ctx context.Context, tenantID int64, traceID strin
 		return TraceDetailResponse{}, errTraceNotFound
 	}
 	resp := buildTraceDetail(traceID, rows)
-	scores, err := s.repo.ScoresForTraces(ctx, tenantID, startMs, endMs, []string{traceID})
+	scores, err := s.repo.ScoresForTraces(ctx, tenantID, []string{traceID})
 	if err != nil {
 		return TraceDetailResponse{}, err
 	}
@@ -143,22 +144,37 @@ func buildTraceDetail(traceID string, rows []traceSpanRow) TraceDetailResponse {
 }
 
 func mapLLMSpan(r traceSpanRow) LLMSpan {
+	var events []LLMSpanEvent
+	if len(r.Events) > 0 {
+		events = make([]LLMSpanEvent, len(r.Events))
+		for i, ev := range r.Events {
+			events[i] = LLMSpanEvent{
+				Name:        ev.Name,
+				TimestampMs: int64(ev.TimeUnixNano / 1e6),
+				Attributes:  ev.Attributes,
+			}
+		}
+	}
 	return LLMSpan{
 		SpanID: r.SpanID, ParentSpanID: r.ParentSpanID, Name: r.Name,
 		Service: r.Service, Operation: r.Operation, SpanKind: r.Kind, Vendor: r.Vendor,
 		Model: r.Model, ResponseModel: r.ResponseModel, StartMs: r.Timestamp.UnixMilli(),
-		DurationMs: float64(r.DurationNano) / 1e6, HasError: r.HasError,
+		DurationMs: float64(r.DurationNs) / 1e6, HasError: r.HasError,
+		StatusMessage: r.StatusMessage, ExceptionType: r.ExceptionType,
+		ExceptionMsg: r.ExceptionMessage, ExceptionStack: r.ExceptionStacktrace,
 		InputTokens: r.InputTokens, OutputTokens: r.OutputTokens,
-		Cost:   pricing.CostOf(r.Model, r.InputTokens, r.OutputTokens),
+		Cost: pricing.CostOf(r.Model, r.InputTokens, r.OutputTokens),
+		Tags: nullable.OrEmpty(r.Tags), PromptName: r.PromptName, PromptVersion: r.PromptVersion,
 		Prompt: r.Prompt, Completion: r.Completion,
 		PromptTruncated: r.PromptTruncated != 0, CompletionTruncated: r.CompletionTruncated != 0,
+		Attributes: r.Attributes, Events: events,
 	}
 }
 
 func applyTraceRoot(resp *TraceDetailResponse, r traceSpanRow) {
 	resp.Name, resp.Service, resp.Environment = r.Name, r.Service, r.Environment
 	resp.UserID, resp.SessionID, resp.Release = r.UserID, r.SessionID, r.Release
-	resp.StartMs, resp.DurationMs = r.Timestamp.UnixMilli(), float64(r.DurationNano)/1e6
+	resp.StartMs, resp.DurationMs = r.Timestamp.UnixMilli(), float64(r.DurationNs)/1e6
 	resp.Prompt, resp.Output = r.Prompt, r.Completion
 }
 

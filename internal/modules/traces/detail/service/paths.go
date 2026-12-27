@@ -30,7 +30,7 @@ func indexNodes(rows []repository.TraceSpanRow) (map[string]*criticalNode, []str
 	for i := range rows {
 		row := &rows[i]
 		startNs := row.Timestamp.UnixNano()
-		nodes[row.SpanID] = &criticalNode{row: row, startNs: startNs, subtreeEnd: startNs + int64(row.DurationNano)}
+		nodes[row.SpanID] = &criticalNode{row: row, startNs: startNs, subtreeEnd: startNs + int64(row.DurationNs)}
 		if isRootParentSpanID(row.ParentSpanID) {
 			roots = append(roots, row.SpanID)
 		}

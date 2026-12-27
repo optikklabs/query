@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	infra "github.com/optikklabs/query/internal/modules/infrastructure/models"
+	"github.com/optikklabs/query/internal/modules/llm/scores"
 	logs "github.com/optikklabs/query/internal/modules/logs/models"
 	issues "github.com/optikklabs/query/internal/modules/services/errors/models"
 	red "github.com/optikklabs/query/internal/modules/services/redfleet/models"
@@ -93,6 +94,7 @@ func TestContractSnapshot(t *testing.T) {
 // Shared with the web and CLI decoder tests. Generate from real response types.
 func TestWireSnapshot(t *testing.T) {
 	raw, err := json.MarshalIndent(map[string]any{
+		"scores":  []scores.ScoreSummary{{Name: "quality", DataType: "numeric", Count: 2, Mean: new(3.0)}, {Name: "quality", DataType: "boolean", Count: 2, TrueRate: new(0.5)}, {Name: "quality", DataType: "categorical", Count: 2, Categories: map[string]uint64{"good": 1, "bad": 1}}},
 		"error":   issues.ErrorLatestOccurrence{HTTPStatus: new(uint16(503)), TimestampMs: 1700000000123},
 		"service": red.ServiceREDMetric{ServiceName: "api", P95Ms: new(12.5)},
 		"host":    infra.Host{Host: "node", Mem: new(0.0), LastSeenMs: new(int64(1700000000123)), Status: "healthy"},

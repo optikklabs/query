@@ -12,24 +12,17 @@ import (
 
 	"github.com/optikklabs/query/internal/config"
 	dbutil "github.com/optikklabs/query/internal/infra/database"
-	"github.com/optikklabs/query/internal/infra/secretbox"
 	"github.com/optikklabs/query/internal/infra/token"
 )
 
 type Infra struct {
-	Config    config.Config
-	DB        *sql.DB
-	CH        clickhouse.Conn
-	Tokens    *token.Service
-	SecretBox *secretbox.Box
+	Config config.Config
+	DB     *sql.DB
+	CH     clickhouse.Conn
+	Tokens *token.Service
 }
 
 func newInfra(cfg config.Config) (_ *Infra, err error) {
-	box, err := secretbox.New(cfg.LLM.KeyEncryptionKey)
-	if err != nil {
-		return nil, fmt.Errorf("llm.key_encryption_key: %w", err)
-	}
-
 	dbConn, err := openMySQL(cfg)
 	if err != nil {
 		return nil, err
@@ -46,11 +39,10 @@ func newInfra(cfg config.Config) (_ *Infra, err error) {
 	}
 
 	return &Infra{
-		Config:    cfg,
-		DB:        dbConn,
-		CH:        chConn,
-		Tokens:    token.NewService(cfg),
-		SecretBox: box,
+		Config: cfg,
+		DB:     dbConn,
+		CH:     chConn,
+		Tokens: token.NewService(cfg),
 	}, nil
 }
 

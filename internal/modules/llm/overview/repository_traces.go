@@ -41,6 +41,7 @@ func (r *Repository) QueryTraces(ctx context.Context, tenantID int64, req Traces
 		roots[i].SessionID = agg.SessionID
 		roots[i].Tags = agg.Tags
 		roots[i].LLMCalls = agg.LLMCalls
+		roots[i].ToolCalls = agg.ToolCalls
 		roots[i].PromptPreview = agg.PromptPreview
 		roots[i].InputTokens = agg.InputTokens
 		roots[i].OutputTokens = agg.OutputTokens
@@ -59,7 +60,11 @@ const llmErrorTraces = `(SELECT trace_id` + llmSpansPrewhere + ` WHERE has_error
 
 func (r *Repository) queryTraceRootPage(ctx context.Context, tenantID int64, req TracesQueryRequest, cur *traceCursor) ([]llmTraceRow, error) {
 	llmWhere, where, args := buildTraceFilters(tenantID, req)
-	where, args = appendCursorFilter(where, args, cur)
+	predicateSQL, bindings, err := tracePredicates(req.Predicates)
+	if err != nil {
+		return nil, err
+	}
+	where, args = appendCursorFilter(where+predicateSQL, append(args, bindings...), cur)
 	args = append(args, clickhouse.Named("pgLimit", uint64(req.Limit+1)))
 
 	query := `
@@ -74,11 +79,11 @@ func (r *Repository) queryTraceRootPage(ctx context.Context, tenantID int64, req
 		FROM optikk.spans_root
 		PREWHERE tenant_id = @tenantID AND timestamp >= @start AND timestamp < @end
 		WHERE trace_id IN (SELECT trace_id` + llmSpansPrewhere + ` WHERE 1=1` + llmWhere + `)` + where + `
-		ORDER BY timestamp DESC, span_id DESC
+		ORDER BY timestamp DESC, trace_id DESC, span_id DESC
 		LIMIT @pgLimit`
 
 	var rows []llmTraceRow
-	err := dbutil.SelectCH(dbutil.ExplorerCtx(ctx), r.db, "llm.QueryTraces.RootPage", &rows, query, args...)
+	err = dbutil.SelectCH(dbutil.ExplorerCtx(ctx), r.db, "llm.QueryTraces.RootPage", &rows, query, args...)
 	return rows, err
 }
 
@@ -95,6 +100,7 @@ func (r *Repository) traceAggregates(ctx context.Context, tenantID, startMs, end
 		       argMinIf(llm_session_id, (timestamp, span_id), llm_session_id != '') AS session_id,
 		       argMinIf(llm_tags, (timestamp, span_id), notEmpty(llm_tags))         AS tags,
 		       countIf(gen_ai_operation = 'chat' AND gen_ai_request_model != '') AS llm_calls,
+		       countIf(gen_ai_operation = 'tool') AS tool_calls,
 		       countIf(has_error) AS llm_errors,
 		       argMinIf(prompt_preview, (timestamp, span_id), prompt_preview != '') AS prompt_preview,
 		       ` + pricing.SpanCostSQL + ` AS cost` + llmSpansPrewhere + `
@@ -111,9 +117,10 @@ func appendCursorFilter(where string, args []any, cur *traceCursor) (string, []a
 	if cur == nil {
 		return where, args
 	}
-	where += ` AND (timestamp, span_id) < (@curStart, @curSpanID)`
+	where += ` AND (timestamp, trace_id, span_id) < (@curStart, @curTraceID, @curSpanID)`
 	args = append(args,
 		chargs.Nanos("curStart", cur.Timestamp),
+		clickhouse.Named("curTraceID", cur.TraceID),
 		clickhouse.Named("curSpanID", cur.SpanID),
 	)
 	return where, args
@@ -135,9 +142,13 @@ func buildTraceFilters(tenantID int64, req TracesQueryRequest) (llmWhere, rootWh
 	case "ok":
 		rootWhere += ` AND NOT has_error AND trace_id NOT IN ` + llmErrorTraces
 	}
-	if req.MinDurationMs > 0 {
+	if req.MaxDurationMs != nil {
+		rootWhere += ` AND duration_nano <= @maxDurationNs`
+		args = append(args, clickhouse.Named("maxDurationNs", uint64(math.Round(*req.MaxDurationMs*1e6))))
+	}
+	if req.MinDurationMs != nil {
 		rootWhere += ` AND duration_nano >= @minDurationNs`
-		args = append(args, clickhouse.Named("minDurationNs", uint64(math.Round(req.MinDurationMs*1e6))))
+		args = append(args, clickhouse.Named("minDurationNs", uint64(math.Round(*req.MinDurationMs*1e6))))
 	}
 	return llmWhere, rootWhere, args
 }
@@ -155,11 +166,13 @@ func (r *Repository) TraceSpans(ctx context.Context, tenantID int64, traceID str
 		       gen_ai_system, gen_ai_operation, gen_ai_span_kind,
 		       gen_ai_request_model, gen_ai_response_model,
 		       gen_ai_input_tokens, gen_ai_output_tokens, has_error,
-		       llm_user_id, llm_session_id, llm_release,
+		       status_message, exception_type, exception_message, exception_stacktrace,
+		       llm_user_id, llm_session_id, llm_release, llm_tags, llm_prompt_name, llm_prompt_version,
 		       leftUTF8(gen_ai_prompt, @ioMaxChars)              AS prompt,
 		       lengthUTF8(gen_ai_prompt) > @ioMaxChars           AS prompt_truncated,
 		       leftUTF8(gen_ai_completion, @ioMaxChars)          AS completion,
-		       lengthUTF8(gen_ai_completion) > @ioMaxChars       AS completion_truncated
+		       lengthUTF8(gen_ai_completion) > @ioMaxChars       AS completion_truncated,
+		       attributes, events
 		FROM optikk.spans
 		PREWHERE tenant_id = @tenantID
 		     AND timestamp >= @start AND timestamp < @end
@@ -199,17 +212,17 @@ func (r *Repository) TraceSpanIO(ctx context.Context, tenantID int64, traceID, s
 	return row, err
 }
 
-func (r *Repository) ScoresForTraces(ctx context.Context, tenantID, startMs, endMs int64, traceIDs []string) ([]traceScoreRow, error) {
+func (r *Repository) ScoresForTraces(ctx context.Context, tenantID int64, traceIDs []string) ([]traceScoreRow, error) {
 	if len(traceIDs) == 0 {
 		return nil, nil
 	}
 	query := `
-		SELECT trace_id, name, data_type, value, string_value, source, comment
+		SELECT trace_id,span_id, name, data_type, value, string_value, source, comment
 		FROM optikk.llm_scores
-		PREWHERE tenant_id = @tenantID AND timestamp >= @start AND timestamp < @end
+		PREWHERE tenant_id = @tenantID
 		WHERE trace_id IN @traceIDs
 		ORDER BY timestamp ASC, trace_id ASC, name ASC, span_id ASC`
-	args := append(chargs.RangeArgs(tenantID, startMs, endMs), clickhouse.Named("traceIDs", traceIDs))
+	args := []any{clickhouse.Named("tenantID", uint32(tenantID)), clickhouse.Named("traceIDs", traceIDs)}
 	var rows []traceScoreRow
 	err := dbutil.SelectCH(dbutil.ExplorerCtx(ctx), r.db, "llm.ScoresForTraces", &rows, query, args...)
 	return rows, err

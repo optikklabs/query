@@ -11,10 +11,12 @@ type CreateScoreRequest struct {
 }
 
 type ScoreSummary struct {
-	Name     string  `json:"name"`
-	DataType string  `json:"dataType"`
-	Count    uint64  `json:"count"`
-	Mean     float64 `json:"mean"`
+	Name       string            `json:"name"`
+	DataType   string            `json:"dataType"`
+	Count      uint64            `json:"count"`
+	Mean       *float64          `json:"mean"`
+	TrueRate   *float64          `json:"trueRate"`
+	Categories map[string]uint64 `json:"categories,omitempty"`
 }
 
 type summaryRow struct {
@@ -22,4 +24,5 @@ type summaryRow struct {
 	DataType string  `ch:"data_type"`
 	Count    uint64  `ch:"cnt"`
 	Mean     float64 `ch:"mean"`
+	Category string  `ch:"category"`
 }

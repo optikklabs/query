@@ -43,6 +43,19 @@ func (h *Handler) Overview(w http.ResponseWriter, r *http.Request) {
 	httputil.RespondOK(w, r, resp)
 }
 
+func (h *Handler) Insights(w http.ResponseWriter, r *http.Request) {
+	startMs, endMs, ok := httputil.ParseRequiredRange(w, r)
+	if !ok {
+		return
+	}
+	resp, err := h.svc.Insights(r.Context(), httputil.Tenant(r).TenantID, startMs, endMs)
+	if err != nil {
+		httputil.RespondServiceError(w, r, err, "Failed to query LLM insights")
+		return
+	}
+	httputil.RespondOK(w, r, resp)
+}
+
 func (h *Handler) TracesQuery(w http.ResponseWriter, r *http.Request) {
 	var req TracesQueryRequest
 	if !httputil.BindJSON(w, r, &req) {

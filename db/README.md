@@ -28,8 +28,4 @@ apply `ingest/db/*.sql` as described in `ingest/db/README.md`.
 | `11_dashboards.sql` | `dashboards` |
 | `12_device_codes.sql` | `device_codes` |
 | `13_email_verifications.sql` | `email_verifications` |
-| `14_llm_prompts.sql` | `llm_prompts`, `llm_prompt_versions` |
-| `15_llm_datasets.sql` | `llm_datasets`, `llm_dataset_items`, `llm_experiment_runs`, `llm_experiment_run_items` |
-| `16_llm_evaluators.sql` | `llm_evaluators` |
-| `17_llm_provider_keys.sql` | `llm_provider_keys` |
 | `18_cli_auth_codes.sql` | `cli_auth_codes` |

@@ -90,22 +90,13 @@ func (f *Filters) PrepareWindow(now time.Time) error {
 	sourceStep := timebucket.SourceGrainSeconds(grain)
 	retention := map[int64]int64{60: 7, 300: 14, 3600: 30}[sourceStep]
 	if f.Cumulative {
-		retention = 2
+		retention = 30
 	}
 	oldest := now.UTC().AddDate(0, 0, -int(retention)).UnixMilli()
 	if displayStart < oldest-60000 {
 		return errorcode.ValidationError{Msg: fmt.Sprintf("metric resolution retains %d days, earliest start is %s", retention, time.UnixMilli(oldest).UTC().Format(time.RFC3339))}
 	}
 	raw := !f.Cumulative && (displayStart%(sourceStep*1000) != 0 || f.EndMs%(sourceStep*1000) != 0)
-	if raw && displayStart < now.Add(-48*time.Hour).UnixMilli() {
-		// Older rollups only have complete source intervals. Report their effective bounds.
-		f.StartMs = timebucket.FloorMsToBucket(displayStart+sourceStep*1000-1, sourceStep)
-		f.EndMs = timebucket.FloorMsToBucket(f.EndMs, sourceStep)
-		raw = false
-		if f.EndMs <= f.StartMs {
-			return errorcode.ValidationError{Msg: "no complete intervals in selected range"}
-		}
-	}
 	f.raw = raw
 	return nil
 }

@@ -22,10 +22,6 @@ type AuthConfig struct {
 	CookieSameSite    string `yaml:"cookie_same_site"`
 }
 
-type LLMConfig struct {
-	KeyEncryptionKey string `yaml:"key_encryption_key"`
-}
-
 // Billing rates and commitments used for usage-cost estimation.
 type BillingConfig struct {
 	GBPriceUSD                   float64 `yaml:"gb_price_usd"`

@@ -26,8 +26,9 @@ func (r *Repository) ListMetricNames(ctx context.Context, tenantID, startMs, end
 		       argMax(unit, (timestamp, fingerprint))         AS unit,
 		       argMax(description, (timestamp, fingerprint))  AS description,
 		       argMax(temporality, (timestamp, fingerprint))  AS temporality,
-		       argMax(is_monotonic, (timestamp, fingerprint)) AS is_monotonic
-		FROM optikk.metrics_series
+		       argMax(is_monotonic, (timestamp, fingerprint)) AS is_monotonic,
+ uniqExact((ms.temporality,ms.is_monotonic,ms.metric_type,ms.unit)) AS variants
+		FROM optikk.metrics_series AS ms
 		PREWHERE tenant_id = @tenantID
 		     AND timestamp >= @start - INTERVAL 6 HOUR AND timestamp < @end + INTERVAL 6 HOUR
 		WHERE metric_name ILIKE @search

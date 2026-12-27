@@ -18,18 +18,18 @@ type ScoreWriter interface {
 }
 
 type scorePayload struct {
-	TenantID    uint32  `json:"tenantId"`
-	TraceID     string  `json:"traceId"`
-	SpanID      string  `json:"spanId"`
-	SessionID   string  `json:"sessionId"`
-	UserID      string  `json:"userId"`
-	Service     string  `json:"service"`
-	Environment string  `json:"environment"`
-	Name        string  `json:"name"`
-	DataType    string  `json:"dataType"`
-	Value       float64 `json:"value"`
-	StringValue string  `json:"stringValue"`
-	Comment     string  `json:"comment"`
+	TenantID    uint32   `json:"tenantId"`
+	TraceID     string   `json:"traceId"`
+	SpanID      string   `json:"spanId"`
+	SessionID   string   `json:"sessionId"`
+	UserID      string   `json:"userId"`
+	Service     string   `json:"service"`
+	Environment string   `json:"environment"`
+	Name        string   `json:"name"`
+	DataType    string   `json:"dataType"`
+	Value       *float64 `json:"value,omitempty"`
+	StringValue string   `json:"stringValue"`
+	Comment     string   `json:"comment"`
 }
 
 // HTTPScoreWriter posts human score records to ingest's /internal/llm/scores endpoint.
