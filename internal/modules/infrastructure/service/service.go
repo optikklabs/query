@@ -44,14 +44,14 @@ func (s *Service) GetFleetPods(ctx context.Context, tenantID int64, startMs, end
 	for i, r := range rows {
 		errorRate, avgLatency := metrics.REDDerivations(r.RequestCount, r.ErrorCount, r.DurationMsSum)
 		out[i] = models.FleetPod{
-			PodName:      r.Pod,
+			Pod:          r.Pod,
 			Host:         r.Host,
 			Services:     nullable.OrEmpty(r.Services),
 			RequestCount: int64(r.RequestCount),
 			ErrorCount:   int64(r.ErrorCount),
 			ErrorRate:    errorRate,
-			AvgLatencyMs: avgLatency,
-			P95LatencyMs: r.P95LatencyMs,
+			AvgMs:        avgLatency,
+			P95Ms:        r.P95LatencyMs,
 			LastSeenMs:   r.LastSeen.UnixMilli(),
 		}
 	}

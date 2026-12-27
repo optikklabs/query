@@ -20,8 +20,8 @@ type ScalarResult struct {
 }
 
 type Point struct {
-	BucketMs int64   `json:"bucketMs"`
-	Value    float64 `json:"value"`
+	TimeBucketMs int64   `json:"timeBucketMs"`
+	Value        float64 `json:"value"`
 }
 
 // Backend evaluates a monitor's query: Scalar for the current value the

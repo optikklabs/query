@@ -11,14 +11,14 @@ type MetricValue struct {
 }
 
 type FleetPod struct {
-	PodName      string   `json:"podName"`
+	Pod          string   `json:"pod"`
 	Host         string   `json:"host"`
 	Services     []string `json:"services"`
 	RequestCount int64    `json:"requestCount"`
 	ErrorCount   int64    `json:"errorCount"`
 	ErrorRate    *float64 `json:"errorRate"`
-	AvgLatencyMs *float64 `json:"avgLatencyMs"`
-	P95LatencyMs float64  `json:"p95LatencyMs"`
+	AvgMs        *float64 `json:"avgMs"`
+	P95Ms        float64  `json:"p95Ms"`
 	LastSeenMs   int64    `json:"lastSeenMs"`
 }
 
@@ -66,8 +66,8 @@ type InfrastructureNode struct {
 	RequestCount int64    `json:"requestCount"`
 	ErrorCount   int64    `json:"errorCount"`
 	ErrorRate    *float64 `json:"errorRate"`
-	AvgLatencyMs *float64 `json:"avgLatencyMs"`
-	P95LatencyMs float64  `json:"p95LatencyMs"`
+	AvgMs        *float64 `json:"avgMs"`
+	P95Ms        float64  `json:"p95Ms"`
 	LastSeenMs   int64    `json:"lastSeenMs"`
 }
 
@@ -76,8 +76,8 @@ type InfrastructureNodeService struct {
 	RequestCount int64    `json:"requestCount"`
 	ErrorCount   int64    `json:"errorCount"`
 	ErrorRate    *float64 `json:"errorRate"`
-	AvgLatencyMs *float64 `json:"avgLatencyMs"`
-	P95LatencyMs float64  `json:"p95LatencyMs"`
+	AvgMs        *float64 `json:"avgMs"`
+	P95Ms        float64  `json:"p95Ms"`
 	PodCount     int64    `json:"podCount"`
 }
 
@@ -130,7 +130,7 @@ type PodOverview struct {
 	ErrorCount   int64    `json:"errorCount"`
 	// Rates and latencies are null when the pod served no requests.
 	ErrorRate        *float64 `json:"errorRate"`
-	AvgLatencyMs     *float64 `json:"avgLatencyMs"`
-	P95LatencyMs     *float64 `json:"p95LatencyMs"`
+	AvgMs            *float64 `json:"avgMs"`
+	P95Ms            *float64 `json:"p95Ms"`
 	AvailableMetrics []string `json:"availableMetrics"`
 }

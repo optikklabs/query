@@ -27,7 +27,7 @@ func (h *Handler) Models(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondServiceError(w, r, err, "Failed to query LLM models")
 		return
 	}
-	httputil.RespondOK(w, resp)
+	httputil.RespondOK(w, r, resp)
 }
 
 func (h *Handler) Overview(w http.ResponseWriter, r *http.Request) {
@@ -40,7 +40,7 @@ func (h *Handler) Overview(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondServiceError(w, r, err, "Failed to query LLM overview")
 		return
 	}
-	httputil.RespondOK(w, resp)
+	httputil.RespondOK(w, r, resp)
 }
 
 func (h *Handler) TracesQuery(w http.ResponseWriter, r *http.Request) {
@@ -53,7 +53,7 @@ func (h *Handler) TracesQuery(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondServiceError(w, r, err, "Failed to query LLM traces")
 		return
 	}
-	httputil.RespondOK(w, resp)
+	httputil.RespondOK(w, r, resp)
 }
 
 func (h *Handler) TraceDetail(w http.ResponseWriter, r *http.Request) {
@@ -62,16 +62,16 @@ func (h *Handler) TraceDetail(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondErrorWithCause(w, r, http.StatusBadRequest, errorcode.Validation, "traceId is required", nil)
 		return
 	}
-	startTimeMs, endTimeMs, ok := httputil.ParseRequiredUncappedRange(w, r)
+	startMs, endMs, ok := httputil.ParseRequiredUncappedRange(w, r)
 	if !ok {
 		return
 	}
-	resp, err := h.svc.TraceDetail(r.Context(), httputil.Tenant(r).TenantID, traceID, startTimeMs, endTimeMs)
+	resp, err := h.svc.TraceDetail(r.Context(), httputil.Tenant(r).TenantID, traceID, startMs, endMs)
 	if err != nil {
 		httputil.RespondServiceError(w, r, err, "Failed to load LLM trace")
 		return
 	}
-	httputil.RespondOK(w, resp)
+	httputil.RespondOK(w, r, resp)
 }
 
 func (h *Handler) SpanIO(w http.ResponseWriter, r *http.Request) {
@@ -81,14 +81,14 @@ func (h *Handler) SpanIO(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondErrorWithCause(w, r, http.StatusBadRequest, errorcode.Validation, "traceId and spanId are required", nil)
 		return
 	}
-	startTimeMs, endTimeMs, ok := httputil.ParseRequiredUncappedRange(w, r)
+	startMs, endMs, ok := httputil.ParseRequiredUncappedRange(w, r)
 	if !ok {
 		return
 	}
-	resp, err := h.svc.SpanIO(r.Context(), httputil.Tenant(r).TenantID, traceID, spanID, startTimeMs, endTimeMs)
+	resp, err := h.svc.SpanIO(r.Context(), httputil.Tenant(r).TenantID, traceID, spanID, startMs, endMs)
 	if err != nil {
 		httputil.RespondServiceError(w, r, err, "Failed to load LLM span content")
 		return
 	}
-	httputil.RespondOK(w, resp)
+	httputil.RespondOK(w, r, resp)
 }

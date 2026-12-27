@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -62,7 +63,7 @@ func openMySQL(cfg config.Config) (*sql.DB, error) {
 	if err != nil {
 		return nil, fmt.Errorf("mysql: %w", err)
 	}
-	slog.Info("mysql connected",
+	slog.InfoContext(context.Background(), "mysql connected",
 		slog.String("addr", net.JoinHostPort(cfg.MySQL.Host, cfg.MySQL.Port)),
 		slog.String("database", cfg.MySQL.Database),
 		slog.Int("max_open_conns", cfg.MySQL.MaxOpenConns),
@@ -76,7 +77,7 @@ func openClickHouse(cfg config.Config) (clickhouse.Conn, error) {
 	if err != nil {
 		return nil, fmt.Errorf("clickhouse: %w", err)
 	}
-	slog.Info("clickhouse connected",
+	slog.InfoContext(context.Background(), "clickhouse connected",
 		slog.String("addr", net.JoinHostPort(cfg.ClickHouse.Host, cfg.ClickHouse.Port)),
 		slog.String("database", cfg.ClickHouse.Database),
 	)

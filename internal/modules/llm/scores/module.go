@@ -5,8 +5,8 @@ import (
 	"github.com/go-chi/chi/v5"
 )
 
-func NewModule(nativeQuerier clickhouse.Conn) *Module {
-	return &Module{handler: NewHandler(NewService(NewRepository(nativeQuerier)))}
+func NewModule(nativeQuerier clickhouse.Conn, writer ScoreWriter) *Module {
+	return &Module{handler: NewHandler(NewService(NewRepository(nativeQuerier), writer))}
 }
 
 type Module struct {

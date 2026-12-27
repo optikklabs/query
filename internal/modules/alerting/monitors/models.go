@@ -9,7 +9,7 @@ import (
 )
 
 type MonitorCursor struct {
-	CreatedAt time.Time `json:"createdAt"`
+	Timestamp time.Time `json:"ts"`
 	ID        int64     `json:"id"`
 }
 
@@ -38,7 +38,7 @@ type MonitorResponse struct {
 }
 
 type MonitorListResponse struct {
-	Items    []MonitorResponse  `json:"items"`
+	Results  []MonitorResponse  `json:"results"`
 	Counts   StatusCounts       `json:"counts"`
 	PageInfo contracts.PageInfo `json:"pageInfo"`
 }

@@ -1,0 +1,35 @@
+name: Database contracts
+on: [pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  schema:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/checkout@v4
+        with:
+          repository: optikklabs/ingest
+          path: ingest
+          fetch-depth: 0
+          persist-credentials: false
+          token: ${{ secrets.INGEST_READ_TOKEN || github.token }}
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Create disposable databases
+        run: |
+          config="$PWD/ingest/db/config.d"
+          docker run -d --name ch -e CLICKHOUSE_PASSWORD=localdev -p 127.0.0.1:29190:9000 \
+            -v "$config/keeper.xml:/etc/clickhouse-server/config.d/keeper.xml:ro" \
+            -v "$config/macros.xml:/etc/clickhouse-server/config.d/macros.xml:ro" \
+            -v "$config/storage.xml:/etc/clickhouse-server/config.d/storage.xml:ro" clickhouse/clickhouse-server:26.10
+          docker run -d --name sql -e MARIADB_ROOT_PASSWORD=localdev -p 127.0.0.1:29306:3306 mariadb:11.8
+          timeout 120 bash -c 'until docker exec sql healthcheck.sh --connect --innodb_initialized && docker exec ch clickhouse-client --password localdev -q "SELECT count() FROM system.zookeeper WHERE path = char(47)"; do sleep 2; done'
+      - run: bash db/test-schema.sh ingest ch sql
+      - run: go test -race -count=1 -run TestSchema ./internal/app ./internal/modules/dashboards ./internal/modules/alerting/evaluator
+        env:
+          OPTIKK_TEST_CLICKHOUSE: 127.0.0.1:29190
+          OPTIKK_TEST_MYSQL: 127.0.0.1:29306

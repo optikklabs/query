@@ -3,6 +3,8 @@ package sessions
 import (
 	"context"
 
+	"github.com/optikklabs/query/internal/infra/cursor"
+	"github.com/optikklabs/query/internal/shared/contracts"
 	"github.com/optikklabs/query/internal/shared/errorcode"
 	"github.com/optikklabs/query/internal/shared/filterutil"
 
@@ -31,33 +33,35 @@ func (s *Service) Overview(ctx context.Context, tenantID, startMs, endMs int64) 
 	if ov.Sessions > 0 {
 		resp.AvgTurns = new(float64(ov.Turns) / float64(ov.Sessions))
 		resp.AvgDurationMs = new(ov.DurationMs)
-		resp.AvgCost = new(ov.Cost / float64(ov.Sessions))
+		if ov.Cost != nil {
+			resp.AvgCost = new(*ov.Cost / float64(ov.Sessions))
+		}
 	}
 	return resp, nil
 }
 
-func (s *Service) Query(ctx context.Context, tenantID int64, req SessionsQueryRequest) (SessionsQueryResponse, error) {
-	if err := filterutil.ValidateTimeRange(req.StartTime, req.EndTime); err != nil {
-		return SessionsQueryResponse{}, err
+func (s *Service) Query(ctx context.Context, tenantID int64, req SessionsQueryRequest) (contracts.ItemsResponse[Session], error) {
+	if err := filterutil.ValidateTimeRange(req.StartMs, req.EndMs); err != nil {
+		return contracts.ItemsResponse[Session]{}, err
 	}
 	limit, err := filterutil.Limit(req.Limit, defaultQueryLimit, maxQueryLimit)
 	if err != nil {
-		return SessionsQueryResponse{}, err
+		return contracts.ItemsResponse[Session]{}, err
 	}
-	rows, err := s.repo.TopSessions(ctx, tenantID, req.StartTime, req.EndTime, limit)
+	rows, err := s.repo.TopSessions(ctx, tenantID, req.StartMs, req.EndMs, limit)
 	if err != nil {
-		return SessionsQueryResponse{}, err
+		return contracts.ItemsResponse[Session]{}, err
 	}
 	if len(rows) == 0 {
-		return SessionsQueryResponse{Sessions: []Session{}}, nil
+		return contracts.ItemsResponse[Session]{Items: []Session{}}, nil
 	}
 	sessionIDs := make([]string, len(rows))
 	for i, r := range rows {
 		sessionIDs[i] = r.SessionID
 	}
-	meanBySession, err := s.repo.MeanScoreBySession(ctx, tenantID, req.StartTime, req.EndTime, sessionIDs)
+	meanBySession, err := s.repo.MeanScoreBySession(ctx, tenantID, req.StartMs, req.EndMs, sessionIDs)
 	if err != nil {
-		return SessionsQueryResponse{}, err
+		return contracts.ItemsResponse[Session]{}, err
 	}
 	out := make([]Session, len(rows))
 	for i, r := range rows {
@@ -70,13 +74,17 @@ func (s *Service) Query(ctx context.Context, tenantID int64, req SessionsQueryRe
 			DurationMs: r.DurationMs,
 			Cost:       r.Cost,
 			AvgScore:   meanBySession[r.SessionID],
-			LastMs:     r.LastTs.UnixMilli(),
+			LastSeenMs: r.LastTs.UnixMilli(),
 		}
 	}
-	return SessionsQueryResponse{Sessions: out}, nil
+	return contracts.ItemsResponse[Session]{Items: out}, nil
 }
 
-func (s *Service) Detail(ctx context.Context, tenantID int64, sessionID string, startMs, endMs int64) (SessionDetailResponse, error) {
+func (s *Service) Detail(ctx context.Context, tenantID int64, sessionID string, startMs, endMs int64, limit int, raw string) (SessionDetailResponse, error) {
+	cur, err := cursor.Decode[turnCursor](raw)
+	if err != nil || (cur != nil && (cur.Timestamp.IsZero() || cur.TraceID == "")) {
+		return SessionDetailResponse{}, cursor.ErrInvalid
+	}
 	var (
 		rows     []turnRow
 		identity identityRow
@@ -84,7 +92,7 @@ func (s *Service) Detail(ctx context.Context, tenantID int64, sessionID string, 
 	g, gctx := errgroup.WithContext(ctx)
 	g.Go(func() error {
 		var err error
-		rows, err = s.repo.Detail(gctx, tenantID, sessionID, startMs, endMs)
+		rows, err = s.repo.Detail(gctx, tenantID, sessionID, startMs, endMs, limit, cur)
 		return err
 	})
 	g.Go(func() error {
@@ -95,10 +103,13 @@ func (s *Service) Detail(ctx context.Context, tenantID int64, sessionID string, 
 	if err := g.Wait(); err != nil {
 		return SessionDetailResponse{}, err
 	}
-	if len(rows) == 0 {
+	if len(rows) == 0 && cur == nil {
 		return SessionDetailResponse{}, errorcode.NotFoundError{Msg: "Session not found"}
 	}
-	resp := SessionDetailResponse{
+	rows, info := cursor.Paginate(rows, limit, func(last turnRow) string {
+		return cursor.Encode(turnCursor{Timestamp: last.Start.UTC(), TraceID: last.TraceID})
+	})
+	resp := SessionDetailResponse{PageInfo: info,
 		SessionID: sessionID,
 		Service:   identity.Service,
 		UserID:    identity.UserID,

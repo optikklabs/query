@@ -26,9 +26,9 @@ type ServiceREDMetric struct {
 	ServiceName  string   `json:"service"`
 	RequestCount int64    `json:"requestCount"`
 	ErrorCount   int64    `json:"errorCount"`
-	P50Latency   *float64 `json:"p50Latency"`
-	P95Latency   *float64 `json:"p95Latency"`
-	P99Latency   *float64 `json:"p99Latency"`
+	P50Ms        *float64 `json:"p50Ms"`
+	P95Ms        *float64 `json:"p95Ms"`
+	P99Ms        *float64 `json:"p99Ms"`
 	// Latest service.version and deployment.environment seen in the window;
 	// empty when the service does not report them.
 	Version     string `json:"version"`
@@ -64,9 +64,9 @@ type LatencyPercentilesPoint struct {
 // the top endpoints by volume. Timestamps are unix millis shared by every
 // series entry.
 type EndpointRateSeries struct {
-	Timestamps []int64             `json:"timestamps"`
-	Series     []EndpointRateEntry `json:"series"`
-	Totals     EndpointRateTotals  `json:"totals"`
+	TimestampsMs []int64             `json:"timestampsMs"`
+	Series       []EndpointRateEntry `json:"series"`
+	Totals       EndpointRateTotals  `json:"totals"`
 }
 
 // EndpointRateTotals covers the whole service, including endpoints outside the
@@ -148,8 +148,8 @@ type SaturationTimeSeriesPoint struct {
 // RequestRateSeries is the columnar per-service request-rate time series.
 // Timestamps are unix millis shared by every series entry.
 type RequestRateSeries struct {
-	Timestamps []int64            `json:"timestamps"`
-	Series     []RequestRateEntry `json:"series"`
+	TimestampsMs []int64            `json:"timestampsMs"`
+	Series       []RequestRateEntry `json:"series"`
 }
 
 type RequestRateEntry struct {
@@ -179,7 +179,7 @@ type PaginatedDBQueries struct {
 }
 
 type REDMetricsRow struct {
-	ServiceName string    `ch:"service_name"`
+	Service     string    `ch:"service_name"`
 	IsTotal     uint64    `ch:"is_total"`
 	TotalCount  uint64    `ch:"request_total"`
 	ErrorCount  uint64    `ch:"error_total"`
@@ -248,7 +248,7 @@ type EndpointRateRow struct {
 
 type ServiceRequestRateRow struct {
 	BucketAt     time.Time `ch:"bucket_at"`
-	ServiceName  string    `ch:"service_name"`
+	Service      string    `ch:"service_name"`
 	RequestCount uint64    `ch:"request_total"`
 }
 

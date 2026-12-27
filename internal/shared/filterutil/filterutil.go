@@ -26,9 +26,9 @@ var ValidAttrOps = map[string]struct{}{
 func ValidateTimeRange(startMs, endMs int64) error {
 	switch {
 	case startMs <= 0 || endMs <= 0:
-		return errorcode.ValidationError{Msg: "startTime and endTime must be positive Unix milliseconds"}
+		return errorcode.ValidationError{Msg: "startMs and endMs must be positive Unix milliseconds"}
 	case startMs >= endMs:
-		return errorcode.ValidationError{Msg: "startTime must be before endTime"}
+		return errorcode.ValidationError{Msg: "startMs must be before endMs"}
 	case endMs-startMs > MaxTimeRangeMs:
 		return errorcode.ValidationError{Msg: "time range must not exceed 30 days"}
 	}
@@ -84,15 +84,11 @@ func Limit(v, def, maxLimit int) (int, error) {
 }
 
 type SuggestRequest struct {
-	StartTime int64  `json:"startTime"`
-	EndTime   int64  `json:"endTime"`
-	Field     string `json:"field"`
-	Prefix    string `json:"prefix"`
-	Limit     int    `json:"limit"`
-}
-
-type SuggestResponse struct {
-	Suggestions []Suggestion `json:"suggestions"`
+	StartMs int64  `json:"startMs"`
+	EndMs   int64  `json:"endMs"`
+	Field   string `json:"field"`
+	Prefix  string `json:"prefix"`
+	Limit   int    `json:"limit"`
 }
 
 type Suggestion struct {

@@ -8,6 +8,7 @@ import (
 	"github.com/optikklabs/query/internal/modules/services/redfleet/filter"
 	"github.com/optikklabs/query/internal/modules/services/redfleet/models"
 	"github.com/optikklabs/query/internal/modules/services/redfleet/service"
+	"github.com/optikklabs/query/internal/shared/contracts"
 	"github.com/optikklabs/query/internal/shared/errorcode"
 
 	"github.com/optikklabs/query/internal/shared/httputil"
@@ -31,19 +32,31 @@ func (h *Handler) GetFleetOverview(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) GetRequestAndErrorRateTimeSeries(w http.ResponseWriter, r *http.Request) {
 	httputil.HandleRangeQuery(w, r, "Failed to query request and error rate time series", func(ctx context.Context, tenantID, startMs, endMs int64) (any, error) {
-		return h.Service.GetRequestAndErrorRateTimeSeries(ctx, parseFilters(r, tenantID, startMs, endMs))
+		rows, err := h.Service.GetRequestAndErrorRateTimeSeries(ctx, parseFilters(r, tenantID, startMs, endMs))
+		if err != nil {
+			return nil, err
+		}
+		return contracts.ItemsResponse[models.ServicePerformancePoint]{Items: rows}, nil
 	})
 }
 
 func (h *Handler) GetStatusTimeSeries(w http.ResponseWriter, r *http.Request) {
 	httputil.HandleRangeQuery(w, r, "Failed to query status time series", func(ctx context.Context, tenantID, startMs, endMs int64) (any, error) {
-		return h.Service.GetStatusTimeSeries(ctx, parseFilters(r, tenantID, startMs, endMs))
+		rows, err := h.Service.GetStatusTimeSeries(ctx, parseFilters(r, tenantID, startMs, endMs))
+		if err != nil {
+			return nil, err
+		}
+		return contracts.ItemsResponse[models.StatusTimeSeriesPoint]{Items: rows}, nil
 	})
 }
 
 func (h *Handler) GetLatencyPercentilesTimeSeries(w http.ResponseWriter, r *http.Request) {
 	httputil.HandleRangeQuery(w, r, "Failed to query latency percentiles", func(ctx context.Context, tenantID, startMs, endMs int64) (any, error) {
-		return h.Service.GetLatencyPercentilesTimeSeries(ctx, parseFilters(r, tenantID, startMs, endMs))
+		rows, err := h.Service.GetLatencyPercentilesTimeSeries(ctx, parseFilters(r, tenantID, startMs, endMs))
+		if err != nil {
+			return nil, err
+		}
+		return contracts.ItemsResponse[models.LatencyPercentilesPoint]{Items: rows}, nil
 	})
 }
 
@@ -127,11 +140,15 @@ func (h *Handler) GetOperationBaseline(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondServiceError(w, r, err, "Failed to query operation baseline")
 		return
 	}
-	httputil.RespondOK(w, resp)
+	httputil.RespondOK(w, r, resp)
 }
 
 func (h *Handler) GetServiceSaturationTimeSeries(w http.ResponseWriter, r *http.Request) {
 	httputil.HandleRangeQuery(w, r, "Failed to query service saturation time series", func(ctx context.Context, tenantID, startMs, endMs int64) (any, error) {
-		return h.Service.GetServiceSaturationTimeSeries(ctx, parseFilters(r, tenantID, startMs, endMs))
+		rows, err := h.Service.GetServiceSaturationTimeSeries(ctx, parseFilters(r, tenantID, startMs, endMs))
+		if err != nil {
+			return nil, err
+		}
+		return contracts.ItemsResponse[models.SaturationTimeSeriesPoint]{Items: rows}, nil
 	})
 }

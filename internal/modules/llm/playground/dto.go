@@ -11,9 +11,9 @@ type CompleteRequest struct {
 }
 
 type CompleteResponse struct {
-	Output       string  `json:"output"`
-	InputTokens  int     `json:"inputTokens"`
-	OutputTokens int     `json:"outputTokens"`
-	LatencyMs    int64   `json:"latencyMs"`
-	CostUsd      float64 `json:"costUsd"`
+	Output       string   `json:"output"`
+	InputTokens  int      `json:"inputTokens"`
+	OutputTokens int      `json:"outputTokens"`
+	LatencyMs    int64    `json:"latencyMs"`
+	CostUsd      *float64 `json:"costUsd"`
 }

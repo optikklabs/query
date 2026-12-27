@@ -3,7 +3,9 @@ package detail
 import (
 	"net/http"
 
+	"github.com/optikklabs/query/internal/modules/traces/detail/models"
 	"github.com/optikklabs/query/internal/modules/traces/detail/service"
+	"github.com/optikklabs/query/internal/shared/contracts"
 	"github.com/optikklabs/query/internal/shared/errorcode"
 	"github.com/optikklabs/query/internal/shared/httputil"
 )
@@ -40,7 +42,7 @@ func (h *Handler) GetTraceDetail(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondServiceError(w, r, err, "Failed to fetch trace")
 		return
 	}
-	httputil.RespondOK(w, detail)
+	httputil.RespondOK(w, r, detail)
 }
 
 func (h *Handler) GetSpanEvents(w http.ResponseWriter, r *http.Request) {
@@ -53,7 +55,7 @@ func (h *Handler) GetSpanEvents(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondServiceError(w, r, err, "Failed to query span events")
 		return
 	}
-	httputil.RespondOK(w, events)
+	httputil.RespondOK(w, r, contracts.ItemsResponse[models.SpanEvent]{Items: events})
 }
 
 func (h *Handler) GetSpanAttributes(w http.ResponseWriter, r *http.Request) {
@@ -71,7 +73,7 @@ func (h *Handler) GetSpanAttributes(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondServiceError(w, r, err, "Failed to query span attributes")
 		return
 	}
-	httputil.RespondOK(w, attrs)
+	httputil.RespondOK(w, r, attrs)
 }
 
 func (h *Handler) GetRelatedTraces(w http.ResponseWriter, r *http.Request) {
@@ -95,5 +97,5 @@ func (h *Handler) GetRelatedTraces(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondServiceError(w, r, err, "Failed to query related traces")
 		return
 	}
-	httputil.RespondOK(w, traces)
+	httputil.RespondOK(w, r, contracts.ItemsResponse[models.RelatedTrace]{Items: traces})
 }

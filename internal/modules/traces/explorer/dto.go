@@ -21,6 +21,7 @@ type QueryResponse struct {
 }
 
 type traceIndexRowDTO struct {
+	RootError      bool      `ch:"root_error"`
 	TraceID        string    `ch:"trace_id"`
 	SpanID         string    `ch:"span_id"`
 	StartTime      time.Time `ch:"start_time"`

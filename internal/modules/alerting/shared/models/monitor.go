@@ -26,6 +26,8 @@ func IsFiring(status string) bool {
 const (
 	EventTriggered = "triggered"
 	EventRecovered = "recovered"
+	EventWarning   = "warning"
+	EventNoData    = "no_data"
 )
 
 // Comparators for Conditions.Comparator.
@@ -69,6 +71,7 @@ type MonitorStateRow struct {
 	EvaluationCount  int64           `db:"evaluation_count"`
 	AckedByUserID    sql.NullInt64   `db:"acked_by_user_id"`
 	AckedAt          sql.NullTime    `db:"acked_at"`
+	Pending          sql.NullString  `db:"pending_json"`
 	NoDataSince      sql.NullTime    `db:"no_data_since"`
 }
 
@@ -82,7 +85,7 @@ const MonitorWithStateColumns = `
   m.created_at, m.updated_at, m.created_by_user_id,
   s.monitor_id, s.status, s.current_value, s.last_evaluated_at,
   s.next_evaluation_at, s.triggered_at, s.last_notified_at,
-  s.evaluation_count, s.acked_by_user_id, s.acked_at, s.no_data_since
+  s.evaluation_count, s.acked_by_user_id, s.acked_at, s.no_data_since, s.pending_json
 `
 
 // MonitorWithStateRow scans MonitorWithStateColumns. Every monitor has a

@@ -3,7 +3,7 @@ package users
 import (
 	"net/http"
 
-	"github.com/optikklabs/query/internal/modules/user/shared"
+	"github.com/optikklabs/query/internal/shared/contracts"
 	"github.com/optikklabs/query/internal/shared/httputil"
 )
 
@@ -28,7 +28,7 @@ func (h *Handler) CreateUser(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondServiceError(w, r, err, "Failed to create user")
 		return
 	}
-	httputil.RespondOK(w, user)
+	httputil.RespondOK(w, r, user)
 }
 
 func (h *Handler) UpdateUserRole(w http.ResponseWriter, r *http.Request) {
@@ -49,7 +49,7 @@ func (h *Handler) UpdateUserRole(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondServiceError(w, r, err, "Failed to update user role")
 		return
 	}
-	httputil.RespondOK(w, user)
+	httputil.RespondOK(w, r, user)
 }
 
 func (h *Handler) ListUsers(w http.ResponseWriter, r *http.Request) {
@@ -60,7 +60,7 @@ func (h *Handler) ListUsers(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondServiceError(w, r, err, "Failed to list users")
 		return
 	}
-	httputil.RespondOK(w, users)
+	httputil.RespondOK(w, r, contracts.ItemsResponse[UserResponse]{Items: users})
 }
 
 func (h *Handler) RemoveUser(w http.ResponseWriter, r *http.Request) {
@@ -75,5 +75,5 @@ func (h *Handler) RemoveUser(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondServiceError(w, r, err, "Failed to remove user")
 		return
 	}
-	httputil.RespondOK(w, shared.MessageResponse{Message: "User deactivated"})
+	httputil.RespondOK(w, r, contracts.DeletedResponse[int64]{Deleted: userID})
 }

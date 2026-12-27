@@ -25,3 +25,11 @@ func TestDateAxisCoversEveryDayInclusive(t *testing.T) {
 		t.Fatalf("fill = %v, %v", counts, bytes)
 	}
 }
+
+func TestDateAxisExclusiveMidnight(t *testing.T) {
+	for _, days := range []int{1, 31} {
+		if got := len(newDateAxis(0, int64(days)*86400000).dates); got != days {
+			t.Fatalf("got %d days, want %d", got, days)
+		}
+	}
+}

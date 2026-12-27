@@ -45,6 +45,8 @@ email:
 ingestion:
   public_grpc_endpoint: "localhost:18317"
   public_http_endpoint: "http://localhost:18318"
+  internal_url: "http://localhost:18090"
+  internal_token: "localdev-internal-token"
 
 billing:
   gb_price_usd: 0.10

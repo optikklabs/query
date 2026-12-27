@@ -6,26 +6,31 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
+
+	"github.com/ClickHouse/clickhouse-go/v2"
 
 	"github.com/optikklabs/query/internal/infra/cursor"
 	dbutil "github.com/optikklabs/query/internal/infra/database"
 	models "github.com/optikklabs/query/internal/modules/alerting/shared/models"
 	alertquery "github.com/optikklabs/query/internal/modules/alerting/shared/query"
 	"github.com/optikklabs/query/internal/shared/errorcode"
+	"github.com/optikklabs/query/internal/shared/metricquery"
 )
 
 type Service struct {
 	repo *Repository
+	db   clickhouse.Conn
 }
 
-func NewService(repo *Repository) *Service {
-	return &Service{repo: repo}
+func NewService(repo *Repository, db clickhouse.Conn) *Service {
+	return &Service{repo: repo, db: db}
 }
 
 var ErrNotFound = errorcode.NotFoundError{Msg: "monitor not found"}
 
 func (s *Service) Create(ctx context.Context, tenantID, userID int64, req CreateMonitorRequest) (MonitorResponse, error) {
-	row, err := buildMonitorRow(tenantID, userID, req)
+	row, err := s.buildMonitorRow(ctx, tenantID, userID, req)
 	if err != nil {
 		return MonitorResponse{}, err
 	}
@@ -37,7 +42,7 @@ func (s *Service) Create(ctx context.Context, tenantID, userID int64, req Create
 }
 
 func (s *Service) Update(ctx context.Context, tenantID, userID, id int64, req UpdateMonitorRequest) (MonitorResponse, error) {
-	row, err := buildMonitorRow(tenantID, userID, req)
+	row, err := s.buildMonitorRow(ctx, tenantID, userID, req)
 	if err != nil {
 		return MonitorResponse{}, err
 	}
@@ -69,7 +74,7 @@ func (s *Service) List(ctx context.Context, tenantID int64, q ListQuery) (Monito
 		return MonitorListResponse{}, err
 	}
 	rows, pageInfo := cursor.Paginate(rows, q.Limit, func(r models.MonitorWithStateRow) string {
-		return cursor.Encode(MonitorCursor{CreatedAt: r.CreatedAt.UTC(), ID: r.ID})
+		return cursor.Encode(MonitorCursor{Timestamp: r.CreatedAt.UTC(), ID: r.ID})
 	})
 	// Counts back the status tabs, so they ignore the tab filters.
 	tabless := q
@@ -82,13 +87,28 @@ func (s *Service) List(ctx context.Context, tenantID int64, q ListQuery) (Monito
 	for _, row := range rows {
 		items = append(items, toResponse(row.MonitorRow, row.MonitorStateRow))
 	}
-	return MonitorListResponse{Items: items, Counts: counts, PageInfo: pageInfo}, nil
+	return MonitorListResponse{Results: items, Counts: counts, PageInfo: pageInfo}, nil
 }
 
-func buildMonitorRow(tenantID, userID int64, req CreateMonitorRequest) (models.MonitorRow, error) {
+func (s *Service) buildMonitorRow(ctx context.Context, tenantID, userID int64, req CreateMonitorRequest) (models.MonitorRow, error) {
 	name, priority, evalEvery, err := validateCreateRequest(req)
 	if err != nil {
 		return models.MonitorRow{}, err
+	}
+	if req.Type == "metric" {
+		metric := req.Query.Metric
+		metric.Metric = strings.TrimSpace(metric.Metric)
+		end := time.Now().UnixMilli()
+		kinds, err := metricquery.ResolveMetricKinds(ctx, s.db, tenantID, end-int64(metric.WindowSec)*1000, end, []string{metric.Metric})
+		if err != nil {
+			return models.MonitorRow{}, err
+		}
+		// Allow provisioning before the first sample. Validate known types at write time.
+		if kind, ok := kinds[metric.Metric]; ok {
+			if _, _, err := kind.Resolve(metric.Aggregation); err != nil {
+				return models.MonitorRow{}, errorcode.ValidationError{Msg: err.Error()}
+			}
+		}
 	}
 	row := models.MonitorRow{
 		TenantID:        tenantID,
@@ -152,7 +172,7 @@ func validateQueryForType(t string, q models.MonitorQuery) error {
 		if q.Log == nil || strings.TrimSpace(q.Log.Query) == "" {
 			return errorcode.ValidationError{Msg: "log query requires query.log.query"}
 		}
-		return validateWindow(q.Log.WindowSec)
+		return validateWindow(q.Log.WindowSec, 1)
 	}
 }
 
@@ -160,12 +180,10 @@ func validateMetricQuery(query *models.MetricQuery) error {
 	if query == nil || strings.TrimSpace(query.Metric) == "" {
 		return errorcode.ValidationError{Msg: "metric query requires query.metric.metric"}
 	}
-	switch query.Aggregation {
-	case "avg", "sum", "min", "max", "p50", "p95", "p99":
-	default:
-		return errorcode.ValidationError{Msg: "unsupported metric aggregation"}
+	if err := (&metricquery.Filters{MetricName: query.Metric, Aggregation: query.Aggregation}).Validate(); err != nil {
+		return errorcode.ValidationError{Msg: err.Error()}
 	}
-	return validateWindow(query.WindowSec)
+	return validateWindow(query.WindowSec, 60)
 }
 
 func validateAPMQuery(query *models.APMQuery) error {
@@ -177,13 +195,16 @@ func validateAPMQuery(query *models.APMQuery) error {
 	default:
 		return errorcode.ValidationError{Msg: "unsupported apm track"}
 	}
-	return validateWindow(query.WindowSec)
+	return validateWindow(query.WindowSec, 60)
 }
 
 // maxWindowSec bounds the evaluation window a monitor queries.
 const maxWindowSec = 24 * 60 * 60
 
-func validateWindow(windowSec int) error {
+func validateWindow(windowSec, grain int) error {
+	if windowSec%grain != 0 {
+		return errorcode.ValidationError{Msg: "windowSec must use whole minutes"}
+	}
 	if windowSec <= 0 || windowSec > maxWindowSec {
 		return errorcode.ValidationError{Msg: fmt.Sprintf("query windowSec must be between 1 and %d", maxWindowSec)}
 	}

@@ -24,7 +24,7 @@ func (h *Handler) ListChannels(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondServiceError(w, r, err, "Failed to list notification channels")
 		return
 	}
-	httputil.RespondOK(w, res)
+	httputil.RespondOK(w, r, contracts.ItemsResponse[ChannelResponse]{Items: res})
 }
 
 func (h *Handler) CreateChannel(w http.ResponseWriter, r *http.Request) {
@@ -38,7 +38,7 @@ func (h *Handler) CreateChannel(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondServiceError(w, r, err, "Failed to create notification channel")
 		return
 	}
-	httputil.RespondOK(w, res)
+	httputil.RespondOK(w, r, res)
 }
 
 func (h *Handler) UpdateChannel(w http.ResponseWriter, r *http.Request) {
@@ -56,7 +56,7 @@ func (h *Handler) UpdateChannel(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondServiceError(w, r, err, "Failed to update notification channel")
 		return
 	}
-	httputil.RespondOK(w, res)
+	httputil.RespondOK(w, r, res)
 }
 
 func (h *Handler) DeleteChannel(w http.ResponseWriter, r *http.Request) {
@@ -69,7 +69,7 @@ func (h *Handler) DeleteChannel(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondServiceError(w, r, err, "Failed to delete notification channel")
 		return
 	}
-	httputil.RespondOK(w, contracts.DeletedResponse[int64]{Deleted: id})
+	httputil.RespondOK(w, r, contracts.DeletedResponse[int64]{Deleted: id})
 }
 
 func (h *Handler) TestChannel(w http.ResponseWriter, r *http.Request) {
@@ -83,7 +83,7 @@ func (h *Handler) TestChannel(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondServiceError(w, r, err, "Failed to test notification channel")
 		return
 	}
-	httputil.RespondOK(w, res)
+	httputil.RespondOK(w, r, res)
 }
 
 func (h *Handler) ListPolicies(w http.ResponseWriter, r *http.Request) {
@@ -93,7 +93,7 @@ func (h *Handler) ListPolicies(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondServiceError(w, r, err, "Failed to list notification policies")
 		return
 	}
-	httputil.RespondOK(w, res)
+	httputil.RespondOK(w, r, contracts.ItemsResponse[PolicyResponse]{Items: res})
 }
 
 func (h *Handler) CreatePolicy(w http.ResponseWriter, r *http.Request) {
@@ -107,7 +107,7 @@ func (h *Handler) CreatePolicy(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondServiceError(w, r, err, "Failed to create notification policy")
 		return
 	}
-	httputil.RespondOK(w, res)
+	httputil.RespondOK(w, r, res)
 }
 
 func (h *Handler) UpdatePolicy(w http.ResponseWriter, r *http.Request) {
@@ -125,7 +125,7 @@ func (h *Handler) UpdatePolicy(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondServiceError(w, r, err, "Failed to update notification policy")
 		return
 	}
-	httputil.RespondOK(w, res)
+	httputil.RespondOK(w, r, res)
 }
 
 func (h *Handler) DeletePolicy(w http.ResponseWriter, r *http.Request) {
@@ -138,7 +138,7 @@ func (h *Handler) DeletePolicy(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondServiceError(w, r, err, "Failed to delete notification policy")
 		return
 	}
-	httputil.RespondOK(w, contracts.DeletedResponse[int64]{Deleted: id})
+	httputil.RespondOK(w, r, contracts.DeletedResponse[int64]{Deleted: id})
 }
 
 func (h *Handler) ListTemplates(w http.ResponseWriter, r *http.Request) {
@@ -148,7 +148,7 @@ func (h *Handler) ListTemplates(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondServiceError(w, r, err, "Failed to list notification templates")
 		return
 	}
-	httputil.RespondOK(w, res)
+	httputil.RespondOK(w, r, contracts.ItemsResponse[TemplateResponse]{Items: res})
 }
 
 func (h *Handler) CreateTemplate(w http.ResponseWriter, r *http.Request) {
@@ -162,7 +162,7 @@ func (h *Handler) CreateTemplate(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondServiceError(w, r, err, "Failed to create notification template")
 		return
 	}
-	httputil.RespondOK(w, res)
+	httputil.RespondOK(w, r, res)
 }
 
 func (h *Handler) UpdateTemplate(w http.ResponseWriter, r *http.Request) {
@@ -180,7 +180,7 @@ func (h *Handler) UpdateTemplate(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondServiceError(w, r, err, "Failed to update notification template")
 		return
 	}
-	httputil.RespondOK(w, res)
+	httputil.RespondOK(w, r, res)
 }
 
 func (h *Handler) DeleteTemplate(w http.ResponseWriter, r *http.Request) {
@@ -193,7 +193,7 @@ func (h *Handler) DeleteTemplate(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondServiceError(w, r, err, "Failed to delete notification template")
 		return
 	}
-	httputil.RespondOK(w, contracts.DeletedResponse[int64]{Deleted: id})
+	httputil.RespondOK(w, r, contracts.DeletedResponse[int64]{Deleted: id})
 }
 
 func (h *Handler) ListIntegrations(w http.ResponseWriter, r *http.Request) {
@@ -203,5 +203,5 @@ func (h *Handler) ListIntegrations(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondServiceError(w, r, err, "Failed to list notification integrations")
 		return
 	}
-	httputil.RespondOK(w, res)
+	httputil.RespondOK(w, r, contracts.ItemsResponse[IntegrationCatalogEntry]{Items: res})
 }

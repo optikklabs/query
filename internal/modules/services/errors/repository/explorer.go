@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"strings"
 
 	"github.com/ClickHouse/clickhouse-go/v2"
 
@@ -21,7 +22,14 @@ const errorSpanScan = `FROM optikk.error_events
 
 func errorSpanWhere(f spanfilter.Filters) (string, []any) {
 	c := spanfilter.BuildClauses(f)
-	return errorSpanScan + c.Resource + c.Span + c.Root, c.Args
+	scan := errorSpanScan
+	for _, attr := range f.Attributes {
+		if _, promoted := spanfilter.PromotedColumn(attr.Key); promoted {
+			scan = strings.Replace(scan, "optikk.error_events", "optikk.spans", 1)
+			break
+		}
+	}
+	return scan + c.Resource + c.Span + c.Root, c.Args
 }
 
 func (r *Repository) ExplorerGroupRows(ctx context.Context, req models.GroupsRequest, limit int, cur *models.ErrorGroupsCursor) ([]models.RawErrorGroupRow, error) {
@@ -99,13 +107,13 @@ func (r *Repository) ExplorerSummaryRow(ctx context.Context, req models.Overview
 	query := `
 		SELECT sum(cnt)                        AS total_errors,
 		       count()                         AS active_issues,
-		       countIf(first_occ >= @newSince) AS new_issues,
+		       countIf(first_occ >= @newSince AND error_group_id NOT IN (SELECT error_group_id FROM optikk.error_events PREWHERE tenant_id=@tenantID AND timestamp < @newSince AND timestamp >= @end - INTERVAL 15 DAY)) AS new_issues,
 		       uniqExact(service_any)          AS services_affected
 		FROM (
 		    -- Do not alias this aggregate back to service: ClickHouse expands
 		    -- SELECT aliases in WHERE and can turn a service filter into an
 		    -- illegal aggregate predicate.
-		    SELECT min(service)   AS service_any,
+		    SELECT error_group_id,min(service)   AS service_any,
 		           count()        AS cnt,
 		           min(timestamp) AS first_occ
 		    ` + scan + `
@@ -121,7 +129,7 @@ func (r *Repository) ExplorerTrendRows(ctx context.Context, req models.OverviewR
 	scan, args := errorSpanWhere(req.Filters)
 
 	query := `
-		SELECT ` + timebucket.DisplayGrainSQL(req.EndTime-req.StartTime) + ` AS time_bucket,
+		SELECT ` + timebucket.DisplayGrainSQL(req.EndMs-req.StartMs) + ` AS time_bucket,
 		       count()                                                      AS errors
 		` + scan + `
 		GROUP BY time_bucket

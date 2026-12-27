@@ -11,6 +11,7 @@ CREATE TABLE IF NOT EXISTS optikk.monitor_state
      acked_by_user_id     BIGINT NULL,
      acked_at             DATETIME NULL,
      no_data_since        DATETIME NULL,
+     pending_json         JSON NULL,
      claimed_by           CHAR(36) NULL,
      claimed_until        DATETIME NULL,
      INDEX idx_ms_due (next_evaluation_at, claimed_until),

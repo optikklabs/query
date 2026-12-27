@@ -1,13 +1,16 @@
 package explorer
 
 import (
+	"time"
+
 	"github.com/optikklabs/query/internal/shared/filterutil"
 )
 
 type Trace struct {
+	Incomplete     bool     `json:"incomplete,omitempty"`
 	TraceID        string   `json:"traceId"`
-	StartMs        uint64   `json:"startMs"`
-	EndMs          uint64   `json:"endMs"`
+	StartMs        int64    `json:"startMs"`
+	EndMs          int64    `json:"endMs"`
 	DurationMs     float64  `json:"durationMs"`
 	RootService    string   `json:"rootService"`
 	RootOperation  string   `json:"rootOperation"`
@@ -23,9 +26,9 @@ type Trace struct {
 }
 
 type TraceCursor struct {
-	StartNs uint64 `json:"s"`
-	TraceID string `json:"t"`
-	SpanID  string `json:"p"`
+	Timestamp time.Time `json:"ts"`
+	TraceID   string    `json:"t"`
+	SpanID    string    `json:"p"`
 }
 
 type FacetBucket struct {
@@ -48,5 +51,3 @@ type TrendBucket struct {
 }
 
 type Suggestion = filterutil.Suggestion
-
-type SuggestResponse = filterutil.SuggestResponse

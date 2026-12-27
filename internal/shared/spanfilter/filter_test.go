@@ -2,7 +2,9 @@ package spanfilter
 
 import (
 	"encoding/json"
+	"math"
 	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/ClickHouse/clickhouse-go/v2"
@@ -117,7 +119,7 @@ func TestRangeRequestBindTenant(t *testing.T) {
 		RangeRequest
 		Limit int `json:"limit"`
 	}
-	body := `{"startTime":1000,"endTime":2000,"services":["api"],"limit":5}`
+	body := `{"startMs":1000,"endMs":2000,"services":["api"],"limit":5}`
 	if err := json.Unmarshal([]byte(body), &req); err != nil {
 		t.Fatal(err)
 	}
@@ -128,8 +130,42 @@ func TestRangeRequestBindTenant(t *testing.T) {
 		t.Fatalf("bound request = %+v", req)
 	}
 
-	req.StartTime, req.EndTime = 2000, 1000
+	req.StartMs, req.EndMs = 2000, 1000
 	if err := req.BindTenant(7); err == nil {
 		t.Fatal("inverted range accepted")
+	}
+}
+
+func TestDurationRoundingAndValidation(t *testing.T) {
+	minStrict := 1 + 1e-6
+	minPointThree := 0.3 + 1e-6
+	maxStrict := 2 - 1e-6
+	c := BuildClauses(Filters{TenantID: 1, StartMs: 1000, EndMs: 2000, MinDurationMs: &minStrict, MaxDurationMs: &maxStrict})
+	wantMin := clickhouse.Named("minDur", uint64(1_000_001))
+	wantMax := clickhouse.Named("maxDur", uint64(1_999_999))
+	if !slices.ContainsFunc(c.Args, func(a any) bool { return reflect.DeepEqual(a, wantMin) }) ||
+		!slices.ContainsFunc(c.Args, func(a any) bool { return reflect.DeepEqual(a, wantMax) }) {
+		t.Fatalf("args = %#v, want %#v and %#v", c.Args, wantMin, wantMax)
+	}
+	c2 := BuildClauses(Filters{TenantID: 1, StartMs: 1000, EndMs: 2000, MinDurationMs: &minPointThree})
+	wantPointThree := clickhouse.Named("minDur", uint64(300_001))
+	if !slices.ContainsFunc(c2.Args, func(a any) bool { return reflect.DeepEqual(a, wantPointThree) }) {
+		t.Fatalf("0.3+1e-6 args = %#v, want %#v", c2.Args, wantPointThree)
+	}
+
+	neg := -1.0
+	hi := 10.0
+	lo := 5.0
+	nan := math.NaN()
+	inf := math.Inf(1)
+	for name, f := range map[string]Filters{
+		"negative": {StartMs: 1000, EndMs: 2000, MinDurationMs: &neg},
+		"nan":      {StartMs: 1000, EndMs: 2000, MinDurationMs: &nan},
+		"inf":      {StartMs: 1000, EndMs: 2000, MaxDurationMs: &inf},
+		"inverted": {StartMs: 1000, EndMs: 2000, MinDurationMs: &hi, MaxDurationMs: &lo},
+	} {
+		if err := f.Validate(); err == nil {
+			t.Errorf("%s: expected validation error", name)
+		}
 	}
 }

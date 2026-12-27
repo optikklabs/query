@@ -23,8 +23,8 @@ func (s *Service) GetInfrastructureNodes(ctx context.Context, tenantID int64, st
 			RequestCount: int64(r.RequestCount),
 			ErrorCount:   int64(r.ErrorCount),
 			ErrorRate:    errorRate,
-			AvgLatencyMs: avgLatency,
-			P95LatencyMs: r.P95LatencyMs,
+			AvgMs:        avgLatency,
+			P95Ms:        r.P95LatencyMs,
 			LastSeenMs:   r.LastSeen.UnixMilli(),
 		}
 	}
@@ -57,8 +57,8 @@ func (s *Service) GetInfrastructureNodeServices(ctx context.Context, tenantID in
 			RequestCount: int64(r.RequestCount),
 			ErrorCount:   int64(r.ErrorCount),
 			ErrorRate:    errorRate,
-			AvgLatencyMs: avgLatency,
-			P95LatencyMs: r.P95LatencyMs,
+			AvgMs:        avgLatency,
+			P95Ms:        r.P95LatencyMs,
 			PodCount:     int64(r.PodCount),
 		}
 	}

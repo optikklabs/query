@@ -115,7 +115,7 @@ func (b *APMBackend) Series(ctx context.Context, m models.MonitorRow, windowMs i
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, Point{BucketMs: r.Bucket.UnixMilli(), Value: val})
+		out = append(out, Point{TimeBucketMs: r.Bucket.UnixMilli(), Value: val})
 	}
 	return out, nil
 }

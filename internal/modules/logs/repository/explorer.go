@@ -10,6 +10,7 @@ import (
 	"github.com/optikklabs/query/internal/modules/logs/filter"
 	"github.com/optikklabs/query/internal/modules/logs/models"
 	"github.com/optikklabs/query/internal/shared/chargs"
+	"github.com/optikklabs/query/internal/shared/errorcode"
 	"github.com/optikklabs/query/internal/shared/filterutil"
 	"github.com/optikklabs/query/internal/shared/timebucket"
 )
@@ -43,11 +44,11 @@ func (r *Repository) ListLogs(ctx context.Context, f filter.Filters, limit int, 
 }
 
 var suggestResourceColumns = map[string]string{
-	"service_name": "service",
-	"host":         "host",
-	"pod":          "pod",
-	"container":    "container",
-	"environment":  "environment",
+	"service":     "service",
+	"host":        "host",
+	"pod":         "pod",
+	"container":   "container",
+	"environment": "environment",
 }
 
 func IsSuggestableScalarField(field string) bool {
@@ -64,7 +65,7 @@ func (r *Repository) SuggestScalar(ctx context.Context, tenantID, startMs, endMs
 	}
 	column, ok := suggestResourceColumns[field]
 	if !ok {
-		return nil, nil
+		return nil, errorcode.ValidationError{Msg: "suggest: unknown scalar field " + field}
 	}
 	return r.suggestScalar(ctx, "suggest.SuggestResource", tenantID, startMs, endMs, column, prefix, limit)
 }

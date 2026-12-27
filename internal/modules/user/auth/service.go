@@ -142,7 +142,7 @@ func (s *Service) signAccess(user shared.AuthUser, tenantID int64) (string, erro
 	return access, nil
 }
 
-func (s *Service) Logout(ctx context.Context, tenant contracts.TenantContext, refreshTokens []string, clientIP string) shared.MessageResponse {
+func (s *Service) Logout(ctx context.Context, tenant contracts.TenantContext, refreshTokens []string, clientIP string) contracts.OKResponse {
 	for _, refreshToken := range refreshTokens {
 		if err := s.repo.RevokeRefreshToken(ctx, token.HashSecret(refreshToken)); err != nil {
 			slog.WarnContext(ctx, "AUTH_EVENT logout_revoke_failed", slog.Int64("user_id", tenant.UserID), slog.Any("error", err))
@@ -151,7 +151,7 @@ func (s *Service) Logout(ctx context.Context, tenant contracts.TenantContext, re
 	if tenant.UserID > 0 {
 		slog.InfoContext(ctx, "AUTH_EVENT logout", slog.Int64("user_id", tenant.UserID), slog.String("email", tenant.UserEmail), slog.String("ip", clientIP))
 	}
-	return shared.MessageResponse{Message: "Logged out successfully"}
+	return contracts.OKResponse{OK: true}
 }
 
 func (s *Service) buildAuthContextResponse(ctx context.Context, user shared.AuthUser) (AuthContextResponse, error) {

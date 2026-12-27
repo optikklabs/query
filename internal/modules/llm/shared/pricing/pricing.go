@@ -38,24 +38,30 @@ func Args() []any {
 	}
 }
 
-// SpanCostSQL prices one optikk.spans row and RollupCostSQL one
-// optikk.llm_stats_1m row; both need Args bound.
+// A partial price would understate usage. Return null for the entire group.
 var (
 	SpanCostSQL   = tokenCostSQL("gen_ai_input_tokens", "gen_ai_output_tokens")
 	RollupCostSQL = tokenCostSQL("input_tokens", "output_tokens")
 )
 
-// tokenCostSQL prices token counts with the per-model rates from Args;
-// unknown models cost 0.
 func tokenCostSQL(inCol, outCol string) string {
-	return "(" + inCol + " * transform(gen_ai_request_model, @priceModels, @priceIn, 0.) + " +
-		outCol + " * transform(gen_ai_request_model, @priceModels, @priceOut, 0.)) / 1e6"
+	return "if(countIf(NOT has(@priceModels, gen_ai_request_model) AND (gen_ai_request_model != '' OR " + inCol + " + " + outCol + " > 0)) > 0, NULL, sum((" + inCol + " * transform(gen_ai_request_model, @priceModels, @priceIn, 0.) + " +
+		outCol + " * transform(gen_ai_request_model, @priceModels, @priceOut, 0.)) / 1e6))"
 }
 
-func CostOf(model string, in, out uint64) float64 {
+func CostOf(model string, in, out uint64) *float64 {
 	p, ok := table[model]
-	if !ok {
-		return 0
+	if !ok && (model != "" || in+out > 0) {
+		return nil
 	}
-	return (float64(in)*p.In + float64(out)*p.Out) / 1e6
+	return new((float64(in)*p.In + float64(out)*p.Out) / 1e6)
+}
+
+// Add propagates unavailable prices through a running total.
+func Add(total, cost *float64) *float64 {
+	if total == nil || cost == nil {
+		return nil
+	}
+	*total += *cost
+	return total
 }

@@ -7,6 +7,7 @@ import (
 
 	"github.com/optikklabs/query/internal/modules/logs/models"
 	"github.com/optikklabs/query/internal/modules/logs/service"
+	"github.com/optikklabs/query/internal/shared/contracts"
 	"github.com/optikklabs/query/internal/shared/errorcode"
 	"github.com/optikklabs/query/internal/shared/httputil"
 )
@@ -30,7 +31,7 @@ func (h *Handler) Query(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondServiceError(w, r, err, "Failed to query logs")
 		return
 	}
-	httputil.RespondOK(w, resp)
+	httputil.RespondOK(w, r, resp)
 }
 
 func (h *Handler) Suggest(w http.ResponseWriter, r *http.Request) {
@@ -43,7 +44,7 @@ func (h *Handler) Suggest(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondServiceError(w, r, err, "Failed to fetch suggestions")
 		return
 	}
-	httputil.RespondOK(w, resp)
+	httputil.RespondOK(w, r, resp)
 }
 
 func (h *Handler) Facets(w http.ResponseWriter, r *http.Request) {
@@ -51,12 +52,12 @@ func (h *Handler) Facets(w http.ResponseWriter, r *http.Request) {
 	if !httputil.BindFiltered(w, r, &req) {
 		return
 	}
-	resp, err := h.Service.FacetsResponse(r.Context(), req.Filters)
+	resp, err := h.Service.Facets(r.Context(), req.Filters)
 	if err != nil {
 		httputil.RespondServiceError(w, r, err, "Failed to query logs facets")
 		return
 	}
-	httputil.RespondOK(w, resp)
+	httputil.RespondOK(w, r, resp)
 }
 
 func (h *Handler) Summary(w http.ResponseWriter, r *http.Request) {
@@ -69,7 +70,7 @@ func (h *Handler) Summary(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondServiceError(w, r, err, "Failed to query logs summary")
 		return
 	}
-	httputil.RespondOK(w, models.SummaryResponse{Summary: sum})
+	httputil.RespondOK(w, r, sum)
 }
 
 func (h *Handler) Trend(w http.ResponseWriter, r *http.Request) {
@@ -82,7 +83,7 @@ func (h *Handler) Trend(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondServiceError(w, r, err, "Failed to query logs trend")
 		return
 	}
-	httputil.RespondOK(w, models.TrendResponse{Trend: tr})
+	httputil.RespondOK(w, r, contracts.ItemsResponse[models.TrendBucket]{Items: tr})
 }
 
 func (h *Handler) GetByTrace(w http.ResponseWriter, r *http.Request) {
@@ -91,16 +92,20 @@ func (h *Handler) GetByTrace(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondErrorWithCause(w, r, http.StatusBadRequest, errorcode.Validation, "trace id required", nil)
 		return
 	}
+	startMs, endMs, ok := httputil.ParseRequiredRange(w, r)
+	if !ok {
+		return
+	}
 	limit, ok := httputil.QueryLimit(w, r, defaultTraceLogsLimit, maxTraceLogsLimit)
 	if !ok {
 		return
 	}
-	logs, err := h.Service.GetByTraceID(r.Context(), httputil.Tenant(r).TenantID, traceID, limit)
+	logs, err := h.Service.GetByTraceID(r.Context(), httputil.Tenant(r).TenantID, traceID, startMs, endMs, limit)
 	if err != nil {
 		httputil.RespondServiceError(w, r, err, "Failed to fetch logs by trace")
 		return
 	}
-	httputil.RespondOK(w, logs)
+	httputil.RespondOK(w, r, contracts.ItemsResponse[models.Log]{Items: logs})
 }
 
 func (h *Handler) GetByID(w http.ResponseWriter, r *http.Request) {
@@ -118,5 +123,5 @@ func (h *Handler) GetByID(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondServiceError(w, r, err, "Failed to fetch log")
 		return
 	}
-	httputil.RespondOK(w, resp)
+	httputil.RespondOK(w, r, resp)
 }

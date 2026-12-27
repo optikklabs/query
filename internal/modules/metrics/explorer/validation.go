@@ -5,6 +5,7 @@ import (
 
 	"github.com/optikklabs/query/internal/shared/errorcode"
 	"github.com/optikklabs/query/internal/shared/filterutil"
+	"github.com/optikklabs/query/internal/shared/metricquery"
 )
 
 func invalid(format string, args ...any) error {
@@ -17,15 +18,11 @@ const (
 	maxFiltersPerQuery   = 20
 )
 
-var validSteps = map[string]bool{
-	"": true, "1m": true, "5m": true, "15m": true, "1h": true, "1d": true,
-}
-
 func validateQueryRequest(req QueryRequest) error {
-	if err := filterutil.ValidateTimeRange(req.StartTime, req.EndTime); err != nil {
+	if err := filterutil.ValidateTimeRange(req.StartMs, req.EndMs); err != nil {
 		return err
 	}
-	if !validSteps[req.Step] {
+	if metricquery.BucketDurationSeconds(req.StartMs, req.EndMs, req.Step) == 0 {
 		return invalid("unsupported step %q", req.Step)
 	}
 	if len(req.Queries) == 0 {

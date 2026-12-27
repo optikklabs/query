@@ -13,7 +13,7 @@ import (
 func ErrorRecovery() func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			defer func() { //nolint:contextcheck // WriteJSON logs encode failures without a request; it has no ctx to pass
+			defer func(r *http.Request) {
 				recovered := recover()
 				if recovered == nil {
 					return
@@ -31,7 +31,7 @@ func ErrorRecovery() func(http.Handler) http.Handler {
 					slog.String("stack", string(debug.Stack())),
 				)
 				httputil.RespondErrorWithCause(w, r, http.StatusInternalServerError, errorcode.Internal, "An unexpected error occurred", nil)
-			}()
+			}(r)
 			next.ServeHTTP(w, r)
 		})
 	}

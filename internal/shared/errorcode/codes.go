@@ -6,6 +6,7 @@ const (
 	Validation          = "VALIDATION_ERROR"
 	Unauthorized        = "UNAUTHORIZED"
 	Forbidden           = "FORBIDDEN"
+	ForbiddenTenant     = "FORBIDDEN_TENANT"
 	NotFound            = "NOT_FOUND"
 	MethodNotAllowed    = "METHOD_NOT_ALLOWED"
 	Conflict            = "CONFLICT"

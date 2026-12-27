@@ -1,7 +1,10 @@
 package ingestion
 
 import (
+	"context"
 	"time"
+
+	"github.com/optikklabs/query/internal/shared/errorcode"
 
 	"github.com/optikklabs/query/internal/shared/metrics"
 )
@@ -28,7 +31,7 @@ type dateAxis struct {
 
 func newDateAxis(startMs, endMs int64) dateAxis {
 	day := time.UnixMilli(startMs).UTC().Truncate(24 * time.Hour)
-	last := time.UnixMilli(endMs).UTC().Truncate(24 * time.Hour)
+	last := time.UnixMilli(endMs - 1).UTC().Truncate(24 * time.Hour)
 	axis := dateAxis{index: map[string]int{}}
 	for ; !day.After(last); day = day.AddDate(0, 0, 1) {
 		axis.index[day.Format(dateLayout)] = len(axis.dates)
@@ -95,7 +98,7 @@ func (s *Service) summaryFromUsage(
 		}
 	}
 
-	end := time.UnixMilli(endMs).UTC()
+	end := time.UnixMilli(endMs - 1).UTC()
 	daysElapsed := end.Day()
 	totalDays := daysInMonth(end)
 	windowDays := uint64(max(1, len(axis.dates)))
@@ -128,7 +131,7 @@ func (s *Service) summaryFromUsage(
 }
 
 func (s *Service) costFromUsage(aligned alignedSignals, endMs int64) CostResponse {
-	end := time.UnixMilli(endMs).UTC()
+	end := time.UnixMilli(endMs - 1).UTC()
 	u := usageQuantities{
 		logsBytes:     sum(aligned.logsB),
 		spansBytes:    sum(aligned.spansB),
@@ -137,4 +140,11 @@ func (s *Service) costFromUsage(aligned alignedSignals, endMs int64) CostRespons
 		daysInMonth:   daysInMonth(end),
 	}
 	return estimateCost(u, s.cfg.Rates())
+}
+
+func (s *Service) Verify(ctx context.Context, tenant, start, end int64) (SignalCounts, error) {
+	if start < time.Now().Add(-48*time.Hour-time.Minute).UnixMilli() {
+		return SignalCounts{}, errorcode.ValidationError{Msg: "verification requires data within the last 48 hours"}
+	}
+	return s.repo.Verify(ctx, tenant, start, end)
 }

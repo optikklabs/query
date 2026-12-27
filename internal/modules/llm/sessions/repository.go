@@ -35,7 +35,7 @@ func (r *Repository) TopSessions(ctx context.Context, tenantID, startMs, endMs i
 		       argMinIf(prompt_preview, (timestamp, span_id), prompt_preview != '') AS preview,
 		       uniqExact(trace_id) AS turns,
 		       ` + durationMsSQL + ` AS duration_ms,
-		       sum(` + pricing.SpanCostSQL + `) AS cost,
+		       ` + pricing.SpanCostSQL + ` AS cost,
 		       max(timestamp) AS last_ts
 		FROM optikk.llm_spans
 		PREWHERE tenant_id = @tenantID AND timestamp >= @start AND timestamp < @end
@@ -55,11 +55,11 @@ func (r *Repository) Overview(ctx context.Context, tenantID, startMs, endMs int6
 		SELECT count()      AS sessions,
 		       sum(turns)    AS turns,
 		       avg(dur)      AS duration_ms,
-		       sum(cost)     AS cost
+		       if(count(cost) < count(), NULL, sum(cost)) AS cost
 		FROM (
 		    SELECT uniqExact(trace_id) AS turns,
 		           ` + durationMsSQL + ` AS dur,
-		           sum(` + pricing.SpanCostSQL + `) AS cost
+		           ` + pricing.SpanCostSQL + ` AS cost
 		    FROM optikk.llm_spans
 		    PREWHERE tenant_id = @tenantID AND timestamp >= @start AND timestamp < @end
 		    WHERE llm_session_id != ''
@@ -75,22 +75,27 @@ func (r *Repository) MeanScoreBySession(ctx context.Context, tenantID, startMs, 
 	return scores.MeanScores(ctx, r.db, "llm.sessions.MeanScoreBySession", scores.BySession, tenantID, startMs, endMs, sessionIDs)
 }
 
-func (r *Repository) Detail(ctx context.Context, tenantID int64, sessionID string, startMs, endMs int64) ([]turnRow, error) {
+func (r *Repository) Detail(ctx context.Context, tenantID int64, sessionID string, startMs, endMs int64, limit int, cur *turnCursor) ([]turnRow, error) {
+	having := ""
+	args := append(chargs.RangeArgs(tenantID, startMs, endMs), pricing.Args()...)
+	if cur != nil {
+		having = " HAVING (start_ts, trace_id) > (@curStart, @curTrace)"
+		args = append(args, chargs.Nanos("curStart", cur.Timestamp), clickhouse.Named("curTrace", cur.TraceID))
+	}
 	query := `
 		SELECT trace_id,
 		       min(timestamp) AS start_ts,
 		       ` + durationMsSQL + ` AS duration_ms,
 		       argMaxIf(gen_ai_request_model, gen_ai_input_tokens + gen_ai_output_tokens, gen_ai_request_model != '') AS model,
-		       argMinIf(gen_ai_prompt, (timestamp, span_id), gen_ai_prompt != '') AS user_text,
-		       argMaxIf(gen_ai_completion, (timestamp, span_id), gen_ai_completion != '') AS output_text,
-		       sum(` + pricing.SpanCostSQL + `) AS cost
+		       argMinIf(leftUTF8(gen_ai_prompt,4096), (timestamp, span_id), gen_ai_prompt != '') AS user_text,
+		       argMaxIf(leftUTF8(gen_ai_completion,4096), (timestamp, span_id), gen_ai_completion != '') AS output_text,
+		       ` + pricing.SpanCostSQL + ` AS cost
 		FROM optikk.spans
 		PREWHERE tenant_id = @tenantID AND timestamp >= @start AND timestamp < @end
 		WHERE is_gen_ai AND llm_session_id = @sessionID
-		GROUP BY trace_id
-		ORDER BY start_ts ASC, trace_id ASC`
-	args := append(chargs.RangeArgs(tenantID, startMs, endMs), pricing.Args()...)
-	args = append(args, clickhouse.Named("sessionID", sessionID))
+		GROUP BY trace_id` + having + `
+		ORDER BY start_ts ASC, trace_id ASC LIMIT @pageSize`
+	args = append(args, clickhouse.Named("pageSize", limit+1), clickhouse.Named("sessionID", sessionID))
 	var rows []turnRow
 	err := dbutil.SelectCH(dbutil.ExplorerCtx(ctx), r.db, "llm.sessions.Detail", &rows, query, args...)
 	return rows, err

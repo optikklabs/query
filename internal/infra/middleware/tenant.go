@@ -62,7 +62,7 @@ func resolveTenant(w http.ResponseWriter, r *http.Request, state token.AuthState
 		return 0, false
 	}
 	if !slices.Contains(state.TenantIDs, requested) {
-		deny(w, r, http.StatusForbidden, "FORBIDDEN_TENANT", "You are not a member of the requested tenant",
+		deny(w, r, http.StatusForbidden, errorcode.ForbiddenTenant, "You are not a member of the requested tenant",
 			slog.String("user", state.Email), slog.Int64("requested_tenant", requested))
 		return 0, false
 	}

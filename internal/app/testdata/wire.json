@@ -1,0 +1,66 @@
+{
+  "error": {
+    "traceId": "",
+    "spanId": "",
+    "timestampMs": 1700000000123,
+    "durationMs": 0,
+    "statusMessage": "",
+    "httpMethod": "",
+    "httpRoute": "",
+    "httpStatus": 503,
+    "serviceVersion": "",
+    "environment": "",
+    "pod": "",
+    "host": ""
+  },
+  "host": {
+    "host": "node",
+    "subsystem": "",
+    "cpu": null,
+    "mem": 0,
+    "disk": null,
+    "saturation": null,
+    "tone": "",
+    "status": "healthy",
+    "lastSeenMs": 1700000000123
+  },
+  "log": {
+    "id": "",
+    "timestampMs": 1700000000123,
+    "observedTimestampMs": 0,
+    "severityText": "ERROR",
+    "severityNumber": 0,
+    "severityBucket": 4,
+    "body": "",
+    "traceId": "",
+    "spanId": "",
+    "traceFlags": 0,
+    "service": "",
+    "host": "",
+    "pod": "",
+    "container": "",
+    "environment": "",
+    "attributesString": {
+      "key": "value"
+    },
+    "attributesNumber": {
+      "n": 1.5
+    },
+    "attributesBool": {
+      "ok": true
+    },
+    "scopeName": "",
+    "scopeVersion": ""
+  },
+  "service": {
+    "service": "api",
+    "requestCount": 0,
+    "errorCount": 0,
+    "p50Ms": null,
+    "p95Ms": 12.5,
+    "p99Ms": null,
+    "version": "",
+    "environment": "",
+    "instances": 0
+  }
+}

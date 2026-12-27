@@ -5,25 +5,26 @@ import (
 
 	"golang.org/x/sync/errgroup"
 
+	"github.com/optikklabs/query/internal/shared/contracts"
 	"github.com/optikklabs/query/internal/shared/metrics"
 	"github.com/optikklabs/query/internal/shared/spanstats"
 )
 
-func (s *Service) Models(ctx context.Context, tenantID, startMs, endMs int64) (ModelsResponse, error) {
+func (s *Service) Models(ctx context.Context, tenantID, startMs, endMs int64) (contracts.ItemsResponse[ModelUsage], error) {
 	rows, err := s.repo.ModelUsage(ctx, tenantID, startMs, endMs)
 	if err != nil {
-		return ModelsResponse{}, err
+		return contracts.ItemsResponse[ModelUsage]{}, err
 	}
 	models := make([]ModelUsage, len(rows))
 	for i, r := range rows {
 		hasData := r.Traces > 0
 		p50, err := spanstats.FiniteQuantile(r.QS, 0, hasData, "llm.models.p50Ms")
 		if err != nil {
-			return ModelsResponse{}, err
+			return contracts.ItemsResponse[ModelUsage]{}, err
 		}
 		p95, err := spanstats.FiniteQuantile(r.QS, 1, hasData, "llm.models.p95Ms")
 		if err != nil {
-			return ModelsResponse{}, err
+			return contracts.ItemsResponse[ModelUsage]{}, err
 		}
 		models[i] = ModelUsage{
 			Model:        r.Model,
@@ -36,7 +37,7 @@ func (s *Service) Models(ctx context.Context, tenantID, startMs, endMs int64) (M
 			Cost:         r.Cost,
 		}
 	}
-	return ModelsResponse{Models: models}, nil
+	return contracts.ItemsResponse[ModelUsage]{Items: models}, nil
 }
 
 func (s *Service) Overview(ctx context.Context, tenantID, startMs, endMs int64) (OverviewResponse, error) {
@@ -115,19 +116,19 @@ func (s *Service) Overview(ctx context.Context, tenantID, startMs, endMs int64) 
 
 func transposeOverviewSeries(rows []overviewSeriesRow) (OverviewSeries, error) {
 	out := OverviewSeries{
-		Timestamps: make([]int64, len(rows)),
-		LLMSpans:   make([]uint64, len(rows)),
-		ToolSpans:  make([]uint64, len(rows)),
-		ErrorRate:  make([]*float64, len(rows)),
-		P95Ms:      make([]*float64, len(rows)),
-		Cost:       make([]float64, len(rows)),
+		TimestampsMs: make([]int64, len(rows)),
+		LLMSpans:     make([]uint64, len(rows)),
+		ToolSpans:    make([]uint64, len(rows)),
+		ErrorRate:    make([]*float64, len(rows)),
+		P95Ms:        make([]*float64, len(rows)),
+		Cost:         make([]*float64, len(rows)),
 	}
 	for i, r := range rows {
 		p95, err := spanstats.FiniteQuantile(r.QS, 1, r.TotalSpans > 0, "llm.overview.series.p95Ms")
 		if err != nil {
 			return OverviewSeries{}, err
 		}
-		out.Timestamps[i] = r.BucketAt.UnixMilli()
+		out.TimestampsMs[i] = r.BucketAt.UnixMilli()
 		out.LLMSpans[i] = r.LLMSpans
 		out.ToolSpans[i] = r.ToolSpans
 		out.ErrorRate[i] = metrics.Percentage(r.ErrorSpans, r.TotalSpans)

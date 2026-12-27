@@ -38,6 +38,8 @@ type BillingConfig struct {
 type IngestionConfig struct {
 	PublicGRPCEndpoint string `yaml:"public_grpc_endpoint"`
 	PublicHTTPEndpoint string `yaml:"public_http_endpoint"`
+	InternalURL        string `yaml:"internal_url"`
+	InternalToken      string `yaml:"internal_token"`
 }
 
 type EmailConfig struct {

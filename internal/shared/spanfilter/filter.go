@@ -1,9 +1,12 @@
 package spanfilter
 
 import (
+	"math"
+
 	"github.com/ClickHouse/clickhouse-go/v2"
 
 	"github.com/optikklabs/query/internal/shared/chargs"
+	"github.com/optikklabs/query/internal/shared/errorcode"
 	"github.com/optikklabs/query/internal/shared/filterutil"
 )
 
@@ -11,8 +14,8 @@ type AttrFilter = filterutil.AttrFilter
 
 type Filters struct {
 	TenantID int64 `json:"-"`
-	StartMs  int64 `json:"-"`
-	EndMs    int64 `json:"-"`
+	StartMs  int64 `json:"startMs"`
+	EndMs    int64 `json:"endMs"`
 
 	Services        []string `json:"services,omitempty"`
 	ServiceVersions []string `json:"serviceVersions,omitempty"`
@@ -25,8 +28,8 @@ type Filters struct {
 	PeerServices    []string `json:"peerServices,omitempty"`
 	ExceptionType   []string `json:"exceptionTypes,omitempty"`
 	TraceID         string   `json:"traceId,omitempty"`
-	MinDurationNs   int64    `json:"minDurationNs,omitempty"`
-	MaxDurationNs   int64    `json:"maxDurationNs,omitempty"`
+	MinDurationMs   *float64 `json:"minDurationMs,omitempty"`
+	MaxDurationMs   *float64 `json:"maxDurationMs,omitempty"`
 	HasError        *bool    `json:"hasError,omitempty"`
 
 	ExcludeServices []string `json:"excludeServices,omitempty"`
@@ -39,9 +42,29 @@ type Filters struct {
 	Attributes []AttrFilter `json:"attributes,omitempty"`
 }
 
+func validateDurationMs(name string, v *float64) error {
+	if v == nil {
+		return nil
+	}
+	ns := math.Round(*v * 1e6)
+	if math.IsNaN(*v) || math.IsInf(*v, 0) || *v < 0 || ns > float64(math.MaxUint64) {
+		return errorcode.ValidationError{Msg: name + " must be a non-negative finite duration in milliseconds"}
+	}
+	return nil
+}
+
 func (f *Filters) Validate() error {
 	if err := filterutil.ValidateTimeRange(f.StartMs, f.EndMs); err != nil {
 		return err
+	}
+	if err := validateDurationMs("minDurationMs", f.MinDurationMs); err != nil {
+		return err
+	}
+	if err := validateDurationMs("maxDurationMs", f.MaxDurationMs); err != nil {
+		return err
+	}
+	if f.MinDurationMs != nil && f.MaxDurationMs != nil && *f.MinDurationMs > *f.MaxDurationMs {
+		return errorcode.ValidationError{Msg: "minDurationMs must not exceed maxDurationMs"}
 	}
 	return filterutil.ValidateAttrs(f.Attributes)
 }
@@ -49,17 +72,12 @@ func (f *Filters) Validate() error {
 // RangeRequest is the JSON body the span explorer endpoints share: a time range
 // plus the filter set.
 type RangeRequest struct {
-	StartTime int64 `json:"startTime"`
-	EndTime   int64 `json:"endTime"`
-
 	Filters
 }
 
-// BindTenant scopes the filters to the tenant and the requested range.
+// BindTenant scopes the filters to the tenant and validates the requested range.
 func (r *RangeRequest) BindTenant(tenantID int64) error {
 	r.TenantID = tenantID
-	r.StartMs = r.StartTime
-	r.EndMs = r.EndTime
 	return r.Validate()
 }
 
@@ -78,6 +96,25 @@ func (c Clauses) HasSpanMatch() bool {
 	return c.Span != "" || c.Resource != ""
 }
 
+const ErrorTraceIDs = `(SELECT trace_id FROM optikk.error_events
+ PREWHERE tenant_id = @tenantID AND timestamp >= @start AND timestamp < @end)`
+
+// Trace exclusions complement an any-span match. Error groups filter individual rows.
+func TraceClauses(f Filters) Clauses {
+	services, statuses := f.ExcludeServices, f.ExcludeStatuses
+	f.ExcludeServices, f.ExcludeStatuses = nil, nil
+	c := BuildClauses(f)
+	for _, v := range []filterutil.InClause{{Column: "service", Bind: "excServices", Values: services}, {Column: "status_code_string", Bind: "excStatuses", Values: statuses}} {
+		if len(v.Values) == 0 {
+			continue
+		}
+		c.Root += " AND trace_id NOT IN (SELECT trace_id FROM optikk.spans PREWHERE tenant_id=@tenantID AND timestamp>=@start AND timestamp<@end"
+		c.Args = filterutil.AppendIn(&c.Root, c.Args, v)
+		c.Root += ")"
+	}
+	return c
+}
+
 func BuildClauses(f Filters) Clauses {
 	c := Clauses{Args: []any{
 		clickhouse.Named("tenantID", uint32(f.TenantID)),
@@ -88,7 +125,7 @@ func BuildClauses(f Filters) Clauses {
 	c.Args = filterutil.AppendIn(&c.Resource, c.Args,
 		filterutil.InClause{Column: "service", Bind: "services", Values: f.Services},
 	)
-	c.Args = filterutil.AppendIn(&c.Root, c.Args,
+	c.Args = filterutil.AppendIn(&c.Resource, c.Args,
 		filterutil.InClause{Column: "service_version", Bind: "serviceVersions", Values: f.ServiceVersions},
 	)
 
@@ -130,21 +167,20 @@ func BuildClauses(f Filters) Clauses {
 		c.Args = append(c.Args, clickhouse.Named("traceID", f.TraceID))
 	}
 
-	if f.MinDurationNs > 0 {
+	if f.MinDurationMs != nil {
 		c.Root += ` AND duration_nano >= @minDur`
-		c.Args = append(c.Args, clickhouse.Named("minDur", uint64(f.MinDurationNs)))
+		c.Args = append(c.Args, clickhouse.Named("minDur", uint64(math.Round(*f.MinDurationMs*1e6))))
 	}
-	if f.MaxDurationNs > 0 {
+	if f.MaxDurationMs != nil {
 		c.Root += ` AND duration_nano <= @maxDur`
-		c.Args = append(c.Args, clickhouse.Named("maxDur", uint64(f.MaxDurationNs)))
+		c.Args = append(c.Args, clickhouse.Named("maxDur", uint64(math.Round(*f.MaxDurationMs*1e6))))
 	}
 	if f.HasError != nil {
 		op := " NOT IN "
 		if *f.HasError {
 			op = " IN "
 		}
-		c.Root += ` AND trace_id` + op + `(SELECT trace_id FROM optikk.error_events
-			PREWHERE tenant_id = @tenantID AND timestamp >= @start AND timestamp < @end)`
+		c.Root += ` AND trace_id` + op + ErrorTraceIDs
 	}
 	return c
 }

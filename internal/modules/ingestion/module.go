@@ -18,5 +18,6 @@ func NewModule(db clickhouse.Conn, billing config.BillingConfig) *Module {
 func (m *Module) Name() string { return "ingestion" }
 
 func (m *Module) RegisterRoutes(group chi.Router) {
+	group.Get("/ingestion/verify", m.handler.Verify)
 	group.Get("/ingestion/overview", m.handler.Overview)
 }

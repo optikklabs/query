@@ -50,7 +50,7 @@ type ListSummary struct {
 }
 
 type ListResponse struct {
-	Results      []Deployment `json:"results"`
+	Items        []Deployment `json:"items"`
 	Environments []string     `json:"environments"`
 	Summary      ListSummary  `json:"summary"`
 }
@@ -115,9 +115,9 @@ type TrafficSeries struct {
 }
 
 type TrafficResponse struct {
-	Context    Context         `json:"context"`
-	Timestamps []int64         `json:"timestamps"`
-	Series     []TrafficSeries `json:"series"`
+	Context      Context         `json:"context"`
+	TimestampsMs []int64         `json:"timestampsMs"`
+	Series       []TrafficSeries `json:"series"`
 }
 
 type RawErrorChangeRow struct {
@@ -170,5 +170,5 @@ type DimensionDiff struct {
 
 type DimensionDiffResponse struct {
 	Context Context         `json:"context"`
-	Results []DimensionDiff `json:"results"`
+	Items   []DimensionDiff `json:"items"`
 }

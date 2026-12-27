@@ -144,7 +144,7 @@ func monitorListWhere(tenantID int64, q ListQuery) (string, []any) {
 func (r *Repository) List(ctx context.Context, tenantID int64, q ListQuery, cur *MonitorCursor) ([]models.MonitorWithStateRow, error) {
 	where, args := monitorListWhere(tenantID, q)
 	if cur != nil {
-		createdAt := cur.CreatedAt.UTC()
+		createdAt := cur.Timestamp.UTC()
 		where += " AND (m.created_at < ? OR (m.created_at = ? AND m.id < ?))"
 		args = append(args, createdAt, createdAt, cur.ID)
 	}

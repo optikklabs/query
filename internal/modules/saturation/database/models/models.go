@@ -6,8 +6,8 @@ type DatastoreSystemRow struct {
 	System            string   `json:"system"`
 	Category          string   `json:"category"`
 	QueryCount        int64    `json:"queryCount"`
-	AvgLatencyMs      float64  `json:"avgLatencyMs"`
-	P95LatencyMs      float64  `json:"p95LatencyMs"`
+	AvgMs             float64  `json:"avgMs"`
+	P95Ms             float64  `json:"p95Ms"`
 	ErrorRate         *float64 `json:"errorRate"`
 	ActiveConnections int64    `json:"activeConnections"`
 	Region            string   `json:"region"`
@@ -93,7 +93,7 @@ type ServiceCalls struct {
 type QuerySummary struct {
 	QueryHash      string         `json:"queryHash"`
 	QueryText      string         `json:"queryText"`
-	DbSystem       string         `json:"dbSystem"`
+	DBSystem       string         `json:"dbSystem"`
 	CollectionName string         `json:"collectionName"`
 	OperationName  string         `json:"operation"`
 	CallCount      int64          `json:"callCount"`

@@ -27,7 +27,7 @@ func (h *Handler) Overview(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondServiceError(w, r, err, "Failed to query LLM sessions overview")
 		return
 	}
-	httputil.RespondOK(w, resp)
+	httputil.RespondOK(w, r, resp)
 }
 
 func (h *Handler) Query(w http.ResponseWriter, r *http.Request) {
@@ -40,7 +40,7 @@ func (h *Handler) Query(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondServiceError(w, r, err, "Failed to query LLM sessions")
 		return
 	}
-	httputil.RespondOK(w, resp)
+	httputil.RespondOK(w, r, resp)
 }
 
 func (h *Handler) Detail(w http.ResponseWriter, r *http.Request) {
@@ -53,10 +53,14 @@ func (h *Handler) Detail(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	resp, err := h.svc.Detail(r.Context(), httputil.Tenant(r).TenantID, sessionID, startMs, endMs)
+	limit, ok := httputil.QueryLimit(w, r, defaultQueryLimit, maxQueryLimit)
+	if !ok {
+		return
+	}
+	resp, err := h.svc.Detail(r.Context(), httputil.Tenant(r).TenantID, sessionID, startMs, endMs, limit, r.URL.Query().Get("cursor"))
 	if err != nil {
 		httputil.RespondServiceError(w, r, err, "Failed to load LLM session")
 		return
 	}
-	httputil.RespondOK(w, resp)
+	httputil.RespondOK(w, r, resp)
 }

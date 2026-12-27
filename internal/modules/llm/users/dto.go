@@ -3,10 +3,10 @@ package users
 import "time"
 
 type UsersOverviewResponse struct {
-	ActiveUsers      uint64  `json:"activeUsers"`
-	AvgCostPerUser   float64 `json:"avgCostPerUser"`
-	AvgTracesPerUser float64 `json:"avgTracesPerUser"`
-	LowScoreUsers    uint64  `json:"lowScoreUsers"`
+	ActiveUsers      uint64   `json:"activeUsers"`
+	AvgCostPerUser   *float64 `json:"avgCostPerUser"`
+	AvgTracesPerUser float64  `json:"avgTracesPerUser"`
+	LowScoreUsers    uint64   `json:"lowScoreUsers"`
 }
 
 type User struct {
@@ -14,19 +14,15 @@ type User struct {
 	TopService string   `json:"topService"`
 	Traces     uint64   `json:"traces"`
 	Tokens     uint64   `json:"tokens"`
-	Cost       float64  `json:"cost"`
+	Cost       *float64 `json:"cost"`
 	AvgScore   *float64 `json:"avgScore"`
 	LastSeenMs int64    `json:"lastSeenMs"`
 }
 
 type UsersQueryRequest struct {
-	StartTime int64 `json:"startTime"`
-	EndTime   int64 `json:"endTime"`
-	Limit     int   `json:"limit"`
-}
-
-type UsersQueryResponse struct {
-	Users []User `json:"users"`
+	StartMs int64 `json:"startMs"`
+	EndMs   int64 `json:"endMs"`
+	Limit   int   `json:"limit"`
 }
 
 type userRow struct {
@@ -34,12 +30,12 @@ type userRow struct {
 	TopService string    `ch:"top_service"`
 	Traces     uint64    `ch:"traces"`
 	Tokens     uint64    `ch:"tokens"`
-	Cost       float64   `ch:"cost"`
+	Cost       *float64  `ch:"cost"`
 	LastSeen   time.Time `ch:"last_seen"`
 }
 
 type overviewRow struct {
-	ActiveUsers uint64  `ch:"active_users"`
-	Traces      uint64  `ch:"traces"`
-	Cost        float64 `ch:"cost"`
+	ActiveUsers uint64   `ch:"active_users"`
+	Traces      uint64   `ch:"traces"`
+	Cost        *float64 `ch:"cost"`
 }

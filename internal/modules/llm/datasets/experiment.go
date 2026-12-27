@@ -79,13 +79,13 @@ func (s *ExperimentService) executeJob(job experimentJob) {
 	if err == nil {
 		return
 	}
-	slog.Error("llm experiment failed", slog.Int64("run_id", job.runID), slog.Any("error", err))
+	slog.ErrorContext(ctx, "llm experiment failed", slog.Int64("run_id", job.runID), slog.Any("error", err))
 	// The run context may be the reason it failed, so record the failure on
 	// a fresh one.
 	failCtx, failCancel := context.WithTimeout(context.WithoutCancel(s.ctx), 10*time.Second)
 	defer failCancel()
 	if err := s.repo.FinalizeRun(failCtx, job.runID, RunFinal{Status: "failed", Error: errorText(err)}); err != nil {
-		slog.Error("llm experiment: mark run failed", slog.Int64("run_id", job.runID), slog.Any("error", err))
+		slog.ErrorContext(failCtx, "llm experiment: mark run failed", slog.Int64("run_id", job.runID), slog.Any("error", err))
 	}
 }
 
@@ -141,7 +141,6 @@ func (s *ExperimentService) Run(ctx context.Context, tenantID, datasetID int64, 
 
 type completedItem struct {
 	row    RunItemInsert
-	cost   float64
 	score  float64
 	scored bool
 	failed bool
@@ -164,7 +163,8 @@ func (s *ExperimentService) execute(ctx context.Context, job experimentJob) erro
 		return err
 	}
 
-	var totalCost, totalLatency, totalScore float64
+	totalCost := new(float64)
+	var totalLatency, totalScore float64
 	var scored, failed int
 	for _, result := range results {
 		if err := s.repo.InsertRunItem(ctx, result.row); err != nil {
@@ -174,7 +174,7 @@ func (s *ExperimentService) execute(ctx context.Context, job experimentJob) erro
 			failed++
 			continue
 		}
-		totalCost += result.cost
+		totalCost = pricing.Add(totalCost, result.row.CostUsd)
 		totalLatency += float64(result.row.LatencyMs)
 		if result.scored {
 			totalScore += result.score
@@ -220,7 +220,7 @@ func (s *ExperimentService) completeItem(ctx context.Context, job experimentJob,
 	if scored {
 		row.ScoresJSON = mustJSON(map[string]float64{exactMatchKey: score})
 	}
-	return completedItem{row: row, cost: cost, score: score, scored: scored}
+	return completedItem{row: row, score: score, scored: scored}
 }
 
 func (s *ExperimentService) getRun(ctx context.Context, tenantID, runID int64) (RunDetail, error) {

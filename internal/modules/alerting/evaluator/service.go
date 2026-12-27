@@ -3,8 +3,10 @@ package evaluator
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"log/slog"
+	"slices"
 	"strings"
 	"time"
 
@@ -63,29 +65,66 @@ func (s *Service) evalOne(ctx context.Context, due DueMonitor, now time.Time) {
 	res, err := backend.Scalar(ctx, m, now)
 	if err != nil {
 		slog.WarnContext(ctx, "alerting: scalar eval failed", slog.Int64("monitor_id", m.ID), slog.Any("error", err))
-		s.updateState(ctx, m, rescheduleOnly(m, state, now))
+		s.updateState(ctx, due, rescheduleOnly(m, state, now))
 		return
 	}
 
 	d := expr.Decide(state, m.Conditions, res.Value, res.HasData, m.RenotifyEverySec.Int64, now)
-	if !s.updateState(ctx, m, buildUpdateArgs(m, state, d, res, now)) {
+	args := buildUpdateArgs(ctx, m, state, d, res, now)
+	var pending delivery
+	if args.Pending.Valid {
+		if err := json.Unmarshal([]byte(args.Pending.String), &pending); err != nil {
+			slog.ErrorContext(ctx, "invalid pending notification", slog.Any("error", err))
+			return
+		}
+	}
+	if !s.updateState(ctx, due, args) {
 		return
 	}
 
-	if d.Transition && models.IsFiring(d.NewStatus) {
-		s.recordEvent(ctx, m, models.EventTriggered, res, now)
+	if d.Transition && (d.NewStatus != models.StatusOK || d.IsRecovery || state.NoDataSince.Valid) {
+		kind := models.EventRecovered
+		switch d.NewStatus {
+		case models.StatusAlert:
+			kind = models.EventTriggered
+		case models.StatusWarn:
+			kind = models.EventWarning
+		case models.StatusNoData:
+			kind = models.EventNoData
+		}
+		s.recordEvent(ctx, m, kind, res, d, now)
 	}
-	if d.IsRecovery {
-		s.recordEvent(ctx, m, models.EventRecovered, res, now)
+	if args.Deliver {
+		pending.IDs = slices.DeleteFunc(pending.IDs, func(id int64) bool { return !slices.Contains(m.Notify.ChannelIDs, id) })
+		delivered := s.dispatchAll(ctx, due, &pending, now)
+		if err := s.repo.finishDelivery(ctx, due, pending.encode(ctx), delivered); err != nil {
+			slog.ErrorContext(ctx, "save delivery result", slog.Any("error", err))
+		}
 	}
-	if d.ShouldNotify && !isMuted(m, now) {
-		s.dispatchAll(ctx, m, buildPayload(m, state.Status, res, d), now)
+}
+
+type delivery struct {
+	IDs     []int64          `json:"ids"`
+	Payload dispatch.Payload `json:"payload"`
+}
+
+func (p delivery) encode(ctx context.Context) sql.NullString {
+	if len(p.IDs) == 0 {
+		return sql.NullString{}
 	}
+	b, err := json.Marshal(p)
+	if err != nil {
+		slog.ErrorContext(ctx, "encode pending delivery", slog.Any("error", err))
+		return sql.NullString{}
+	}
+	return sql.NullString{Valid: true, String: string(b)}
 }
 
 // updateState reports whether args were applied; a monitor whose status
 // changed under us was evaluated elsewhere, so its side effects are skipped.
-func (s *Service) updateState(ctx context.Context, m models.MonitorRow, args UpdateStateArgs) bool {
+func (s *Service) updateState(ctx context.Context, due DueMonitor, args UpdateStateArgs) bool {
+	m := due.Monitor
+	args.ClaimID = due.ClaimID
 	err := s.repo.UpdateState(ctx, args)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
@@ -106,28 +145,28 @@ func nextEvaluation(m models.MonitorRow, now time.Time) time.Time {
 // next evaluation, for ticks where the query itself failed.
 func rescheduleOnly(m models.MonitorRow, state models.MonitorStateRow, now time.Time) UpdateStateArgs {
 	return UpdateStateArgs{
-		MonitorID:          m.ID,
-		PrevStatus:         state.Status,
-		NewStatus:          state.Status,
-		CurrentValue:       state.CurrentValue,
-		LastEvaluatedAt:    now,
-		NextEvaluationAt:   nextEvaluation(m, now),
-		TriggeredAt:        state.TriggeredAt,
-		NoDataSince:        state.NoDataSince,
-		IncrementEvalCount: true,
+		MonitorID:        m.ID,
+		PrevStatus:       state.Status,
+		NewStatus:        state.Status,
+		CurrentValue:     state.CurrentValue,
+		LastEvaluatedAt:  now,
+		NextEvaluationAt: nextEvaluation(m, now),
+		TriggeredAt:      state.TriggeredAt,
+		NoDataSince:      state.NoDataSince,
+		Pending:          state.Pending,
 	}
 }
 
-func buildUpdateArgs(m models.MonitorRow, state models.MonitorStateRow, d expr.Decision, res query.ScalarResult, now time.Time) UpdateStateArgs {
+func buildUpdateArgs(ctx context.Context, m models.MonitorRow, state models.MonitorStateRow, d expr.Decision, res query.ScalarResult, now time.Time) UpdateStateArgs {
 	args := UpdateStateArgs{
-		MonitorID:          m.ID,
-		PrevStatus:         state.Status,
-		NewStatus:          d.NewStatus,
-		CurrentValue:       sql.NullFloat64{Valid: res.HasData, Float64: res.Value},
-		LastEvaluatedAt:    now,
-		NextEvaluationAt:   nextEvaluation(m, now),
-		NoDataSince:        d.NoDataSince,
-		IncrementEvalCount: true,
+		MonitorID:        m.ID,
+		PrevStatus:       state.Status,
+		NewStatus:        d.NewStatus,
+		CurrentValue:     sql.NullFloat64{Valid: res.HasData, Float64: res.Value},
+		LastEvaluatedAt:  now,
+		NextEvaluationAt: nextEvaluation(m, now),
+		NoDataSince:      d.NoDataSince,
+		Pending:          state.Pending,
 	}
 	if models.IsFiring(d.NewStatus) {
 		args.TriggeredAt = state.TriggeredAt
@@ -135,25 +174,21 @@ func buildUpdateArgs(m models.MonitorRow, state models.MonitorStateRow, d expr.D
 			args.TriggeredAt = sql.NullTime{Valid: true, Time: now}
 		}
 	}
-	if d.ShouldNotify {
-		args.LastNotifiedAt = sql.NullTime{Valid: true, Time: now}
+	if d.Transition {
+		args.Pending = sql.NullString{}
 	}
+	if d.ShouldNotify && !args.Pending.Valid {
+		args.Pending = delivery{IDs: m.Notify.ChannelIDs, Payload: buildPayload(m, state.Status, res, d)}.encode(ctx)
+	}
+	args.Deliver = args.Pending.Valid && !isMuted(m, now)
 	return args
 }
 
-func alertThreshold(m models.MonitorRow) (float64, bool) {
-	if m.Conditions.AlertThreshold == nil {
-		return 0, false
-	}
-	return *m.Conditions.AlertThreshold, true
-}
-
-func (s *Service) recordEvent(ctx context.Context, m models.MonitorRow, kind string, res query.ScalarResult, now time.Time) {
-	th, ok := alertThreshold(m)
+func (s *Service) recordEvent(ctx context.Context, m models.MonitorRow, kind string, res query.ScalarResult, d expr.Decision, now time.Time) {
 	err := s.repo.InsertEvent(ctx, models.MonitorEventRow{
 		MonitorID: m.ID, TenantID: m.TenantID, Kind: kind,
-		Value:     sql.NullFloat64{Valid: true, Float64: res.Value},
-		Threshold: sql.NullFloat64{Valid: ok, Float64: th},
+		Value:     sql.NullFloat64{Valid: res.HasData, Float64: res.Value},
+		Threshold: sql.NullFloat64{Valid: res.HasData, Float64: expr.Threshold(m.Conditions, d)},
 		StartedAt: now,
 	})
 	if err != nil {
@@ -167,18 +202,20 @@ func isMuted(m models.MonitorRow, now time.Time) bool {
 	return m.MutedUntil.Valid && m.MutedUntil.Time.After(now)
 }
 
-func (s *Service) dispatchAll(ctx context.Context, m models.MonitorRow, payload dispatch.Payload, now time.Time) {
-	if len(m.Notify.ChannelIDs) == 0 {
-		return
-	}
-	channels, err := s.repo.GetChannelsByIDs(ctx, m.TenantID, m.Notify.ChannelIDs)
+func (s *Service) dispatchAll(ctx context.Context, due DueMonitor, pending *delivery, now time.Time) bool {
+	delivered := false
+	m := due.Monitor
+	channels, err := s.repo.deliveryChannels(ctx, due, pending.IDs)
 	if err != nil {
 		slog.WarnContext(ctx, "alerting: load channels failed", slog.Int64("monitor_id", m.ID), slog.Any("error", err))
-		return
+		return false
 	}
 	for _, ch := range channels {
-		err := s.dispatcher.Dispatch(ctx, ch, payload)
-		if err != nil {
+		err := s.dispatcher.Dispatch(ctx, ch, pending.Payload)
+		if err == nil {
+			delivered = true
+			pending.IDs = slices.DeleteFunc(pending.IDs, func(id int64) bool { return id == ch.ID })
+		} else {
 			metrics.AlertingDispatchFailures.WithLabelValues(ch.Type).Inc()
 			slog.WarnContext(ctx, "alerting: dispatch failed",
 				slog.Int64("monitor_id", m.ID),
@@ -192,10 +229,14 @@ func (s *Service) dispatchAll(ctx context.Context, m models.MonitorRow, payload 
 				slog.Int64("monitor_id", m.ID), slog.Int64("channel_id", ch.ID), slog.Any("error", err))
 		}
 	}
+	return delivered
 }
 
 func buildPayload(m models.MonitorRow, prevStatus string, res query.ScalarResult, d expr.Decision) dispatch.Payload {
-	threshold, _ := alertThreshold(m)
+	threshold := expr.Threshold(m.Conditions, d)
+	if !res.HasData {
+		return dispatch.Payload{MonitorName: m.Name, Priority: m.Priority, Transition: prevStatus + "->" + d.NewStatus, Status: d.NewStatus, Message: m.Name + " — no data", Missing: true, IsAlert: d.NewStatus == models.StatusAlert, IsRecovery: d.IsRecovery}
+	}
 	scopeSummary := summarizeScope(m.Scope)
 	return dispatch.Payload{
 		MonitorName:  m.Name,
@@ -243,6 +284,8 @@ func defaultMessage(m models.MonitorRow, value, threshold float64, d expr.Decisi
 	verb := "triggered"
 	if d.IsRecovery {
 		verb = "recovered"
+	} else if d.NewStatus == models.StatusWarn {
+		verb = "warning"
 	}
 	return m.Name + " " + verb + " — value " + tmpl.FormatFloat(value) + " vs threshold " + tmpl.FormatFloat(threshold)
 }

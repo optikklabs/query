@@ -4,21 +4,9 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/optikklabs/query/internal/shared/contracts"
 	httputil "github.com/optikklabs/query/internal/shared/httputil"
 )
-
-type ackResponse struct {
-	Acked int64 `json:"acked"`
-}
-
-type muteResponse struct {
-	Muted       int64 `json:"muted"`
-	DurationSec int   `json:"durationSec"`
-}
-
-type unmuteResponse struct {
-	Unmuted int64 `json:"unmuted"`
-}
 
 func (h *Handler) Ack(w http.ResponseWriter, r *http.Request) {
 	tenant := httputil.Tenant(r)
@@ -30,7 +18,7 @@ func (h *Handler) Ack(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondServiceError(w, r, err, "Failed to acknowledge monitor")
 		return
 	}
-	httputil.RespondOK(w, ackResponse{Acked: id})
+	httputil.RespondOK(w, r, contracts.OKResponse{OK: true})
 }
 
 func (h *Handler) Mute(w http.ResponseWriter, r *http.Request) {
@@ -47,7 +35,7 @@ func (h *Handler) Mute(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondServiceError(w, r, err, "Failed to mute monitor")
 		return
 	}
-	httputil.RespondOK(w, muteResponse{Muted: id, DurationSec: req.DurationSec})
+	httputil.RespondOK(w, r, contracts.OKResponse{OK: true})
 }
 
 func (h *Handler) Unmute(w http.ResponseWriter, r *http.Request) {
@@ -60,7 +48,7 @@ func (h *Handler) Unmute(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondServiceError(w, r, err, "Failed to unmute monitor")
 		return
 	}
-	httputil.RespondOK(w, unmuteResponse{Unmuted: id})
+	httputil.RespondOK(w, r, contracts.OKResponse{OK: true})
 }
 
 func (h *Handler) Test(w http.ResponseWriter, r *http.Request) {
@@ -74,7 +62,7 @@ func (h *Handler) Test(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondServiceError(w, r, err, "Failed to test monitor")
 		return
 	}
-	httputil.RespondOK(w, res)
+	httputil.RespondOK(w, r, res)
 }
 
 func (h *Handler) Series(w http.ResponseWriter, r *http.Request) {
@@ -92,7 +80,7 @@ func (h *Handler) Series(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondServiceError(w, r, err, "Failed to load monitor series")
 		return
 	}
-	httputil.RespondOK(w, res)
+	httputil.RespondOK(w, r, res)
 }
 
 func (h *Handler) Events(w http.ResponseWriter, r *http.Request) {
@@ -110,7 +98,7 @@ func (h *Handler) Events(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondServiceError(w, r, err, "Failed to list monitor events")
 		return
 	}
-	httputil.RespondOK(w, res)
+	httputil.RespondOK(w, r, contracts.ItemsResponse[MonitorEventResponse]{Items: res})
 }
 
 func (h *Handler) Activity(w http.ResponseWriter, r *http.Request) {
@@ -128,7 +116,7 @@ func (h *Handler) Activity(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondServiceError(w, r, err, "Failed to load monitor activity")
 		return
 	}
-	httputil.RespondOK(w, res)
+	httputil.RespondOK(w, r, contracts.ItemsResponse[MonitorEventResponse]{Items: res})
 }
 
 func (h *Handler) StatusTimeline(w http.ResponseWriter, r *http.Request) {
@@ -146,5 +134,5 @@ func (h *Handler) StatusTimeline(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondServiceError(w, r, err, "Failed to load monitor status timeline")
 		return
 	}
-	httputil.RespondOK(w, res)
+	httputil.RespondOK(w, r, res)
 }

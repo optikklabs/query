@@ -8,6 +8,7 @@ import (
 
 	"github.com/optikklabs/query/internal/infra/token"
 	"github.com/optikklabs/query/internal/modules/user/shared"
+	"github.com/optikklabs/query/internal/shared/contracts"
 	"github.com/optikklabs/query/internal/shared/errorcode"
 	"github.com/optikklabs/query/internal/shared/httputil"
 )
@@ -36,7 +37,7 @@ func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.Tokens.SetRefreshCookie(w, refresh)
-	httputil.RespondOK(w, response)
+	httputil.RespondOK(w, r, response)
 }
 
 func (h *Handler) Refresh(w http.ResponseWriter, r *http.Request) {
@@ -57,13 +58,13 @@ func (h *Handler) Refresh(w http.ResponseWriter, r *http.Request) {
 	if newRefresh != "" {
 		h.Tokens.SetRefreshCookie(w, newRefresh)
 	}
-	httputil.RespondOK(w, response)
+	httputil.RespondOK(w, r, response)
 }
 
 func (h *Handler) Logout(w http.ResponseWriter, r *http.Request) {
 	response := h.Service.Logout(r.Context(), httputil.Tenant(r), h.Tokens.RefreshCookieValues(r), httputil.ClientIP(r))
 	h.Tokens.ClearRefreshCookie(w)
-	httputil.RespondOK(w, response)
+	httputil.RespondOK(w, r, response)
 }
 
 func (h *Handler) ForgotPassword(w http.ResponseWriter, r *http.Request) {
@@ -75,7 +76,7 @@ func (h *Handler) ForgotPassword(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondServiceError(w, r, err, "Failed to process forgot password request")
 		return
 	}
-	httputil.RespondOK(w, shared.MessageResponse{Message: "If your email is registered, a password reset link has been sent."})
+	httputil.RespondOK(w, r, contracts.OKResponse{OK: true})
 }
 
 func (h *Handler) ResetPassword(w http.ResponseWriter, r *http.Request) {
@@ -87,7 +88,7 @@ func (h *Handler) ResetPassword(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondServiceError(w, r, err, "Failed to reset password")
 		return
 	}
-	httputil.RespondOK(w, shared.MessageResponse{Message: "Password has been successfully reset."})
+	httputil.RespondOK(w, r, contracts.OKResponse{OK: true})
 }
 
 func (h *Handler) ChangePassword(w http.ResponseWriter, r *http.Request) {
@@ -101,7 +102,7 @@ func (h *Handler) ChangePassword(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondServiceError(w, r, err, "Failed to change password")
 		return
 	}
-	httputil.RespondOK(w, shared.MessageResponse{Message: "Password changed successfully."})
+	httputil.RespondOK(w, r, contracts.OKResponse{OK: true})
 }
 
 func (h *Handler) CLIRefresh(w http.ResponseWriter, r *http.Request) {
@@ -114,7 +115,7 @@ func (h *Handler) CLIRefresh(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondServiceError(w, r, err, "Failed to refresh CLI session")
 		return
 	}
-	httputil.RespondOK(w, resp)
+	httputil.RespondOK(w, r, resp)
 }
 
 func (h *Handler) CLIRevoke(w http.ResponseWriter, r *http.Request) {
@@ -126,7 +127,7 @@ func (h *Handler) CLIRevoke(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondServiceError(w, r, err, "Failed to revoke CLI session")
 		return
 	}
-	httputil.RespondOK(w, shared.MessageResponse{Message: "Revoked"})
+	httputil.RespondOK(w, r, contracts.OKResponse{OK: true})
 }
 
 func (h *Handler) ListCLISessions(w http.ResponseWriter, r *http.Request) {
@@ -135,7 +136,7 @@ func (h *Handler) ListCLISessions(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondServiceError(w, r, err, "Failed to list CLI sessions")
 		return
 	}
-	httputil.RespondOK(w, sessions)
+	httputil.RespondOK(w, r, contracts.ItemsResponse[shared.CLISessionSummary]{Items: sessions})
 }
 
 func (h *Handler) RevokeCLISession(w http.ResponseWriter, r *http.Request) {
@@ -148,7 +149,7 @@ func (h *Handler) RevokeCLISession(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondServiceError(w, r, err, "Failed to revoke CLI session")
 		return
 	}
-	httputil.RespondOK(w, shared.MessageResponse{Message: "Session revoked"})
+	httputil.RespondOK(w, r, contracts.OKResponse{OK: true})
 }
 
 func (h *Handler) CLIAuthorize(w http.ResponseWriter, r *http.Request) {
@@ -161,7 +162,7 @@ func (h *Handler) CLIAuthorize(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondServiceError(w, r, err, "Failed to authorize CLI")
 		return
 	}
-	httputil.RespondOK(w, resp)
+	httputil.RespondOK(w, r, resp)
 }
 
 func (h *Handler) CLIToken(w http.ResponseWriter, r *http.Request) {
@@ -174,5 +175,5 @@ func (h *Handler) CLIToken(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondServiceError(w, r, err, "Failed to exchange authorization code")
 		return
 	}
-	httputil.RespondOK(w, resp)
+	httputil.RespondOK(w, r, resp)
 }

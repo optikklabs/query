@@ -132,7 +132,13 @@ func (r *Repository) GetRelatedTraces(ctx context.Context, tenantID int64, servi
 	)
 	var rows []models.RelatedTrace
 	err := dbutil.SelectCH(dbutil.ExplorerCtx(ctx), r.db, "detail.GetRelatedTraces", &rows, query, args...)
-	return rows, err
+	if err != nil {
+		return nil, err
+	}
+	if rows == nil {
+		return []models.RelatedTrace{}, nil
+	}
+	return rows, nil
 }
 
 // GetTraceSummary returns the trace's summary, or sql.ErrNoRows when it has

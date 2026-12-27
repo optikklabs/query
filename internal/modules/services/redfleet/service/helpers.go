@@ -44,12 +44,12 @@ func mapFleetServices(rows []models.REDMetricsRow) ([]models.ServiceREDMetric, e
 			}
 		}
 		services = append(services, models.ServiceREDMetric{
-			ServiceName:  row.ServiceName,
+			ServiceName:  row.Service,
 			RequestCount: int64(row.TotalCount),
 			ErrorCount:   int64(row.ErrorCount),
-			P50Latency:   p50,
-			P95Latency:   p95,
-			P99Latency:   p99,
+			P50Ms:        p50,
+			P95Ms:        p95,
+			P99Ms:        p99,
 			Version:      row.Version,
 			Environment:  row.Environment,
 			Instances:    row.Instances,

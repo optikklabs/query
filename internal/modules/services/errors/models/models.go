@@ -12,7 +12,7 @@ type ErrorGroup struct {
 	ServiceName       string  `json:"service"`
 	OperationName     string  `json:"operation"`
 	StatusMessage     string  `json:"statusMessage"`
-	HTTPStatusCode    *uint16 `json:"httpStatusCode"`
+	HTTPStatus        *uint16 `json:"httpStatus"`
 	ErrorCount        int64   `json:"errorCount"`
 	LastOccurrenceMs  int64   `json:"lastOccurrenceMs"`
 	FirstOccurrenceMs int64   `json:"firstOccurrenceMs"`
@@ -23,7 +23,7 @@ type ErrorGroupDetail struct {
 	GroupID           string  `json:"groupId"`
 	ServiceName       string  `json:"service"`
 	OperationName     string  `json:"operation"`
-	HTTPStatusCode    *uint16 `json:"httpStatusCode"`
+	HTTPStatus        *uint16 `json:"httpStatus"`
 	ErrorCount        int64   `json:"errorCount"`
 	LastOccurrenceMs  int64   `json:"lastOccurrenceMs"`
 	FirstOccurrenceMs int64   `json:"firstOccurrenceMs"`
@@ -35,7 +35,7 @@ type ErrorGroupTrace struct {
 	SpanID      string  `json:"spanId"`
 	TimestampMs int64   `json:"timestampMs"`
 	DurationMs  float64 `json:"durationMs"`
-	StatusCode  string  `json:"statusCode"`
+	Status      string  `json:"status"`
 }
 
 type PaginatedErrorTraces struct {
@@ -48,11 +48,11 @@ type ErrorLatestOccurrence struct {
 	SpanID         string  `json:"spanId"`
 	TimestampMs    int64   `json:"timestampMs"`
 	DurationMs     float64 `json:"durationMs"`
-	Message        string  `json:"message"`
+	StatusMessage  string  `json:"statusMessage"`
 	Stacktrace     string  `json:"stacktrace,omitempty"`
 	HTTPMethod     string  `json:"httpMethod"`
 	HTTPRoute      string  `json:"httpRoute"`
-	HTTPStatusCode *uint16 `json:"httpStatusCode"`
+	HTTPStatus     *uint16 `json:"httpStatus"`
 	ServiceVersion string  `json:"serviceVersion"`
 	Environment    string  `json:"environment"`
 	Pod            string  `json:"pod"`
@@ -70,13 +70,17 @@ type ErrorFacetGroup struct {
 	Facets []ErrorFacet `json:"facets"`
 }
 
+type ErrorCountPoint struct {
+	TimestampMs int64 `json:"timestampMs"`
+	ErrorCount  int64 `json:"errorCount"`
+}
 type TimeSeriesPoint struct {
 	ServiceName  string   `json:"service"`
 	TimestampMs  int64    `json:"timestampMs"`
 	RequestCount int64    `json:"requestCount"`
 	ErrorCount   int64    `json:"errorCount"`
 	ErrorRate    *float64 `json:"errorRate"`
-	AvgLatency   *float64 `json:"avgLatency"`
+	AvgMs        *float64 `json:"avgMs"`
 }
 
 type ErrorHotspotCell struct {
@@ -140,7 +144,7 @@ type Facets struct {
 }
 
 type RawServiceRateRow struct {
-	ServiceName   string    `ch:"service_name"`
+	Service       string    `ch:"service_name"`
 	BucketAt      time.Time `ch:"bucket_at"`
 	RequestCount  uint64    `ch:"request_total"`
 	ErrorCount    uint64    `ch:"error_total"`
@@ -207,6 +211,7 @@ type RawErrorHotspotRow struct {
 }
 
 type RawFacetDimRow struct {
+	Total uint64 `ch:"total"`
 	Dim   string `ch:"dim"`
 	Value string `ch:"value"`
 	Count uint64 `ch:"cnt"`

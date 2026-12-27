@@ -35,6 +35,7 @@ func mapTrend(rows []repository.TrendRow) []models.TrendBucket {
 			Warn:         r.Warn,
 			Info:         r.Info,
 			Debug:        r.Debug,
+			Unset:        r.Total - r.Error - r.Warn - r.Info - r.Debug,
 		}
 	}
 	return out

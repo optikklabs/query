@@ -28,7 +28,7 @@ func (r *Repository) Summary(ctx context.Context, f filter.Filters) (SummaryRow,
 	source, args := aggregateSource(f, "severity_bucket", "severity_bucket", "severity_bucket")
 	query := `
 	SELECT sum(log_count)                         AS total,
-	       sumIf(log_count, severity_bucket >= 4) AS errors,
+	       sumIf(log_count, severity_bucket IN (4,5)) AS errors,
 	       sumIf(log_count, severity_bucket = 3)  AS warns
 	FROM ` + source
 
@@ -45,7 +45,7 @@ func (r *Repository) Trend(ctx context.Context, f filter.Filters) ([]TrendRow, e
 	query := `
 	SELECT ` + grainSQL + `                        AS time_bucket,
 	       sum(log_count)                         AS total,
-	       sumIf(log_count, severity_bucket >= 4) AS error,
+	       sumIf(log_count, severity_bucket IN (4,5)) AS error,
 	       sumIf(log_count, severity_bucket = 3)  AS warn,
 	       sumIf(log_count, severity_bucket = 2)  AS info,
 	       sumIf(log_count, severity_bucket <= 1) AS debug

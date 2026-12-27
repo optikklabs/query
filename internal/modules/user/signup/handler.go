@@ -29,10 +29,10 @@ func (h *Handler) Signup(w http.ResponseWriter, r *http.Request) {
 	}
 	if response.Session != nil {
 		h.Tokens.SetRefreshCookie(w, response.RefreshToken)
-		httputil.RespondOK(w, SessionResponse{LoginResponse: *response.Session, APIKey: response.APIKey})
+		httputil.RespondOK(w, r, SessionResponse{LoginResponse: *response.Session, APIKey: response.APIKey})
 		return
 	}
-	httputil.RespondOK(w, SignupResponse{Message: response.Message})
+	httputil.RespondOK(w, r, SignupResponse{Message: response.Message})
 }
 
 func (h *Handler) VerifyEmail(w http.ResponseWriter, r *http.Request) {
@@ -46,5 +46,5 @@ func (h *Handler) VerifyEmail(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.Tokens.SetRefreshCookie(w, refresh)
-	httputil.RespondOK(w, SessionResponse{LoginResponse: response, APIKey: apiKey})
+	httputil.RespondOK(w, r, SessionResponse{LoginResponse: response, APIKey: apiKey})
 }

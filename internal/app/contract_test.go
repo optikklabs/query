@@ -1,6 +1,7 @@
 package app
 
 import (
+	"bytes"
 	"encoding/json"
 	"net/http"
 	"os"
@@ -8,6 +9,11 @@ import (
 	"reflect"
 	"sort"
 	"testing"
+
+	infra "github.com/optikklabs/query/internal/modules/infrastructure/models"
+	logs "github.com/optikklabs/query/internal/modules/logs/models"
+	issues "github.com/optikklabs/query/internal/modules/services/errors/models"
+	red "github.com/optikklabs/query/internal/modules/services/redfleet/models"
 
 	"github.com/go-chi/chi/v5"
 
@@ -64,7 +70,7 @@ func TestContractSnapshot(t *testing.T) {
 		if err != nil {
 			t.Fatalf("marshal contract: %v", err)
 		}
-		if err := os.WriteFile(snapshotPath, append(data, '\n'), 0o600); err != nil {
+		if err := os.WriteFile(snapshotPath, append(data, '\n'), 0o644); err != nil {
 			t.Fatalf("write contract.json: %v", err)
 		}
 		return
@@ -81,5 +87,29 @@ func TestContractSnapshot(t *testing.T) {
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("contract.json drifted from live routes/ValidAttrOps; re-run with UPDATE_CONTRACT=1 and sync to optikk\ngot %d routes / %d ops, want %d routes / %d ops",
 			len(got.Routes), len(got.ValidAttrOp), len(want.Routes), len(want.ValidAttrOp))
+	}
+}
+
+// Shared with the web and CLI decoder tests. Generate from real response types.
+func TestWireSnapshot(t *testing.T) {
+	raw, err := json.MarshalIndent(map[string]any{
+		"error":   issues.ErrorLatestOccurrence{HTTPStatus: new(uint16(503)), TimestampMs: 1700000000123},
+		"service": red.ServiceREDMetric{ServiceName: "api", P95Ms: new(12.5)},
+		"host":    infra.Host{Host: "node", Mem: new(0.0), LastSeenMs: new(int64(1700000000123)), Status: "healthy"},
+		"log":     logs.Log{TimestampMs: 1700000000123, SeverityText: "ERROR", SeverityBucket: 4, AttributesString: map[string]string{"key": "value"}, AttributesNumber: map[string]float64{"n": 1.5}, AttributesBool: map[string]bool{"ok": true}},
+	}, "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join("testdata", "wire.json")
+	if os.Getenv("UPDATE_CONTRACT") == "1" {
+		if err := os.WriteFile(path, append(raw, '\n'), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	want, err := os.ReadFile(path)
+	if err != nil || !bytes.Equal(bytes.TrimSpace(want), raw) {
+		t.Fatal("wire contract changed, regenerate with UPDATE_CONTRACT=1 and sync web and CLI", err)
 	}
 }

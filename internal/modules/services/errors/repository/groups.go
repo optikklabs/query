@@ -130,7 +130,7 @@ func (r *Repository) ErrorGroupFacetRowsAll(ctx context.Context, tenantID int64,
 				grouping(http_route) = 0, http_route,
 				''
 			) as value,
-			count() as cnt
+			count() as cnt, sum(count()) OVER (PARTITION BY dim) AS total
 		FROM optikk.error_events
 		PREWHERE tenant_id = @tenantID AND timestamp >= @start AND timestamp < @end
 		     AND ` + errorgroups.Predicate + ` AND error_group_id = @groupID

@@ -1,7 +1,7 @@
 package topology
 
 type nodeAggRow struct {
-	ServiceName  string    `ch:"service_name"`
+	Service      string    `ch:"service_name"`
 	RequestCount uint64    `ch:"request_total"`
 	ErrorCount   uint64    `ch:"error_total"`
 	QS           []float64 `ch:"qs"`

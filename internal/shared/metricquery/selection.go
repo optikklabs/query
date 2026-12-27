@@ -1,4 +1,4 @@
-package filter
+package metricquery
 
 import (
 	"strings"
@@ -9,8 +9,9 @@ import (
 func BuildSelection(f Filters) (fromTable, where, selectCols, groupByCols string, args []any) {
 	resourceWhere, attrWhere, args := BuildClauses(f)
 
-	fromTable = rollupTable(f.StartMs, f.EndMs, f.Step)
-	selectCols = bucketGrainSQL(f.StartMs, f.EndMs, f.Step) + " AS bucket_at"
+	grain := BucketDurationSeconds(f.StartMs, f.EndMs, f.Step)
+	fromTable = timebucket.RollupTableForGrain(grain)
+	selectCols = timebucket.GrainSQL(grain) + " AS bucket_at"
 	groupByCols = "bucket_at"
 	where = resourceWhere + attrWhere
 
@@ -26,10 +27,6 @@ func BuildSelection(f Filters) (fromTable, where, selectCols, groupByCols string
 	return fromTable, where, selectCols, groupByCols, args
 }
 
-func rollupTable(startMs, endMs int64, step string) string {
-	return timebucket.RollupTableForGrain(BucketDurationSeconds(startMs, endMs, step))
-}
-
 func seriesColumn(key string) string {
 	if canonical := Canonical(key); canonical != "" {
 		return canonical
@@ -38,34 +35,29 @@ func seriesColumn(key string) string {
 }
 
 func BucketDurationSeconds(startMs, endMs int64, step string) int64 {
-	var grain int64
-	switch step {
-	case "1m":
-		grain = 60
-	case "5m":
-		grain = 300
-	case "15m":
-		grain = 900
-	case "1h":
-		grain = 3600
-	case "1d":
-		grain = 86400
-	default:
-		h := (endMs - startMs) / 3_600_000
-		switch {
-		case h <= 2:
-			grain = 60
-		case h <= 24:
-			grain = 300
-		case h <= 168:
-			grain = 3600
-		default:
-			grain = 86400
-		}
+	if step == "" {
+		step = automaticStep(endMs - startMs)
 	}
-	return grain
+	return stepSeconds[step]
 }
 
-func bucketGrainSQL(startMs, endMs int64, step string) string {
-	return timebucket.GrainSQL(BucketDurationSeconds(startMs, endMs, step))
+func automaticStep(windowMs int64) string {
+	const hour = 3_600_000
+	switch {
+	case windowMs <= 2*hour:
+		return "1m"
+	case windowMs <= 24*hour:
+		return "5m"
+	case windowMs <= 168*hour:
+		return "1h"
+	default:
+		return "1d"
+	}
+}
+
+var stepSeconds = map[string]int64{"1m": 60, "5m": 300, "15m": 900, "1h": 3600, "1d": 86400}
+
+func (f Filters) BucketSeconds(ts int64) float64 {
+	end := ts + BucketDurationSeconds(f.StartMs, f.EndMs, f.Step)*1000
+	return float64(min(f.EndMs, end)-max(f.StartMs, ts)) / 1000
 }

@@ -1,4 +1,4 @@
-package filter
+package metricquery
 
 import (
 	"errors"
@@ -22,9 +22,10 @@ type Filters struct {
 	Step        string
 	GroupBy     []string
 
+	raw        bool
+	Scalar     bool
 	Cumulative bool
-
-	Histogram bool
+	Histogram  bool
 
 	Tags []TagFilter
 }

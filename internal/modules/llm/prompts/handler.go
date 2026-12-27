@@ -23,7 +23,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondServiceError(w, r, err, "Failed to list prompts")
 		return
 	}
-	httputil.RespondOK(w, contracts.ItemsResponse[PromptSummary]{Items: res})
+	httputil.RespondOK(w, r, contracts.ItemsResponse[PromptSummary]{Items: res})
 }
 
 func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
@@ -32,7 +32,7 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondServiceError(w, r, err, "Failed to load prompt")
 		return
 	}
-	httputil.RespondOK(w, res)
+	httputil.RespondOK(w, r, res)
 }
 
 func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
@@ -46,7 +46,7 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondServiceError(w, r, err, "Failed to create prompt")
 		return
 	}
-	httputil.RespondOK(w, res)
+	httputil.RespondOK(w, r, res)
 }
 
 func (h *Handler) CreateVersion(w http.ResponseWriter, r *http.Request) {
@@ -60,7 +60,7 @@ func (h *Handler) CreateVersion(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondServiceError(w, r, err, "Failed to create prompt version")
 		return
 	}
-	httputil.RespondOK(w, res)
+	httputil.RespondOK(w, r, res)
 }
 
 func (h *Handler) UpdateVersion(w http.ResponseWriter, r *http.Request) {
@@ -78,7 +78,7 @@ func (h *Handler) UpdateVersion(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondServiceError(w, r, err, "Failed to update prompt version")
 		return
 	}
-	httputil.RespondOK(w, res)
+	httputil.RespondOK(w, r, res)
 }
 
 func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
@@ -87,5 +87,5 @@ func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondServiceError(w, r, err, "Failed to delete prompt")
 		return
 	}
-	httputil.RespondOK(w, contracts.DeletedResponse[string]{Deleted: name})
+	httputil.RespondOK(w, r, contracts.DeletedResponse[string]{Deleted: name})
 }

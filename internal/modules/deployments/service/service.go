@@ -263,7 +263,7 @@ func buildListResponse(rows []models.RawDeploymentRow, endMs int64) (models.List
 
 	environments := nullable.OrEmpty(slices.Sorted(maps.Keys(environmentSet)))
 	return models.ListResponse{
-		Results:      results,
+		Items:        results,
 		Environments: environments,
 		Summary: models.ListSummary{
 			DeploymentCount:   len(results),
@@ -403,12 +403,12 @@ func buildTrafficResponse(
 	)
 
 	out := models.TrafficResponse{
-		Context:    comparison,
-		Timestamps: make([]int64, len(buckets)),
-		Series:     make([]models.TrafficSeries, len(versions)),
+		Context:      comparison,
+		TimestampsMs: make([]int64, len(buckets)),
+		Series:       make([]models.TrafficSeries, len(versions)),
 	}
 	for i, bucket := range buckets {
-		out.Timestamps[i] = bucket.UnixMilli()
+		out.TimestampsMs[i] = bucket.UnixMilli()
 	}
 	for i, version := range versions {
 		out.Series[i] = models.TrafficSeries{Version: version, Requests: series[i]}
@@ -485,7 +485,7 @@ func buildDimensionDiffResponse(
 			results[i].P95DeltaMs = diffPtr(current.P95Ms, baseline.P95Ms)
 		}
 	}
-	return models.DimensionDiffResponse{Context: comparison, Results: results}, nil
+	return models.DimensionDiffResponse{Context: comparison, Items: results}, nil
 }
 
 // ---------------------------------------------------------------------------

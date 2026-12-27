@@ -1,4 +1,4 @@
-package filter
+package metricquery
 
 import (
 	"reflect"
@@ -111,6 +111,9 @@ func TestBucketDurationSeconds(t *testing.T) {
 	}{
 		{name: "explicit", start: 1, end: 1 + 24*3_600_000, step: "15m", want: 900},
 		{name: "short automatic range", start: now, end: now + 2*3_600_000, want: 60},
+		{name: "over two hours", start: now, end: now + 7200001, want: 300},
+		{name: "one day", start: now, end: now + 86400000, want: 300},
+		{name: "one week", start: now, end: now + 7*86400000, want: 3600},
 		{name: "daily automatic range", start: now, end: now + 30*24*3_600_000, want: 86_400},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

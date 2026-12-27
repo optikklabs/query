@@ -7,6 +7,8 @@ import (
 	"time"
 
 	"github.com/optikklabs/query/internal/infra/cursor"
+	"github.com/optikklabs/query/internal/shared/contracts"
+	"github.com/optikklabs/query/internal/shared/errorcode"
 	"github.com/optikklabs/query/internal/shared/filterutil"
 	"github.com/optikklabs/query/internal/shared/nullable"
 )
@@ -43,7 +45,6 @@ func NewService(repo TraceRepository) *Service {
 }
 
 const (
-	enrichSlack         = 5 * time.Minute
 	defaultQueryLimit   = 50
 	maxQueryLimit       = 500
 	defaultSuggestLimit = 10
@@ -65,9 +66,9 @@ func (s *Service) Query(ctx context.Context, req QueryRequest) (QueryResponse, e
 		return QueryResponse{}, err
 	}
 	rows, pageInfo := cursor.Paginate(rows, limit, func(last traceIndexRowDTO) string {
-		return cursor.Encode(TraceCursor{StartNs: uint64(last.StartTime.UnixNano()), TraceID: last.TraceID, SpanID: last.SpanID})
+		return cursor.Encode(TraceCursor{Timestamp: last.StartTime.UTC(), TraceID: last.TraceID, SpanID: last.SpanID})
 	})
-	aggs, err := s.enrichPage(ctx, req.TenantID, rows)
+	aggs, err := s.enrichPage(ctx, req, rows)
 	if err != nil {
 		return QueryResponse{}, err
 	}
@@ -77,13 +78,12 @@ func (s *Service) Query(ctx context.Context, req QueryRequest) (QueryResponse, e
 	}, nil
 }
 
-func (s *Service) enrichPage(ctx context.Context, tenantID int64, rows []traceIndexRowDTO) (map[string]traceAggRow, error) {
+func (s *Service) enrichPage(ctx context.Context, req QueryRequest, rows []traceIndexRowDTO) (map[string]traceAggRow, error) {
 	if len(rows) == 0 {
 		return nil, nil
 	}
 	ids := traceIDsOf(rows)
-	start, end := pageBounds(rows)
-	aggList, err := s.repo.EnrichTraces(ctx, tenantID, ids, start.Add(-enrichSlack), end.Add(enrichSlack))
+	aggList, err := s.repo.EnrichTraces(ctx, req.TenantID, ids, time.UnixMilli(req.StartMs), time.UnixMilli(req.EndMs))
 	if err != nil {
 		return nil, err
 	}
@@ -92,21 +92,6 @@ func (s *Service) enrichPage(ctx context.Context, tenantID int64, rows []traceIn
 		aggs[a.TraceID] = a
 	}
 	return aggs, nil
-}
-
-func pageBounds(rows []traceIndexRowDTO) (start, end time.Time) {
-	start = rows[0].StartTime
-	end = rows[0].StartTime
-	for _, r := range rows {
-		if r.StartTime.Before(start) {
-			start = r.StartTime
-		}
-		rowEnd := r.StartTime.Add(time.Duration(r.DurationNs))
-		if rowEnd.After(end) {
-			end = rowEnd
-		}
-	}
-	return start, end
 }
 
 func traceIDsOf(rows []traceIndexRowDTO) []string {
@@ -120,8 +105,8 @@ func traceIDsOf(rows []traceIndexRowDTO) []string {
 func mapTrace(d traceIndexRowDTO, agg traceAggRow, ok bool) Trace {
 	t := Trace{
 		TraceID:        d.TraceID,
-		StartMs:        uint64(d.StartTime.UnixMilli()),
-		EndMs:          uint64(d.StartTime.UnixMilli()),
+		StartMs:        d.StartTime.UnixMilli(),
+		EndMs:          d.StartTime.Add(time.Duration(d.DurationNs)).UnixMilli(),
 		DurationMs:     float64(d.DurationNs) / 1_000_000,
 		RootService:    d.RootService,
 		RootOperation:  d.RootOperation,
@@ -134,10 +119,15 @@ func mapTrace(d traceIndexRowDTO, agg traceAggRow, ok bool) Trace {
 		ServiceSet:     []string{d.RootService},
 	}
 	if !ok {
+		t.Incomplete = true
+		if d.RootError || d.RootStatus == "ERROR" {
+			t.HasError = true
+			t.ErrorCount = 1
+		}
 		return t
 	}
-	t.StartMs = uint64(agg.StartTime.UnixMilli())
-	t.EndMs = uint64(agg.EndTime.UnixMilli())
+	t.StartMs = agg.StartTime.UnixMilli()
+	t.EndMs = agg.EndTime.UnixMilli()
 	t.DurationMs = float64(agg.EndTime.Sub(agg.StartTime).Nanoseconds()) / 1_000_000
 	t.SpanCount = uint32(agg.SpanCount)
 	t.ErrorCount = uint32(agg.ErrorCount)
@@ -205,16 +195,16 @@ func (s *Service) QueryTrend(ctx context.Context, req TrendRequest) ([]TrendBuck
 	return out, nil
 }
 
-func (s *Service) Suggest(ctx context.Context, req SuggestRequest, tenantID int64) (SuggestResponse, error) {
+func (s *Service) Suggest(ctx context.Context, req SuggestRequest, tenantID int64) (contracts.ItemsResponse[Suggestion], error) {
 	limit, err := filterutil.Limit(req.Limit, defaultSuggestLimit, maxSuggestLimit)
 	if err != nil {
-		return SuggestResponse{}, err
+		return contracts.ItemsResponse[Suggestion]{}, err
 	}
 	rows, err := s.fetchSuggest(ctx, tenantID, req, limit)
 	if err != nil {
-		return SuggestResponse{}, err
+		return contracts.ItemsResponse[Suggestion]{}, err
 	}
-	return SuggestResponse{Suggestions: rows}, nil
+	return contracts.ItemsResponse[Suggestion]{Items: rows}, nil
 }
 
 func (s *Service) fetchSuggest(ctx context.Context, tenantID int64, req SuggestRequest, limit int) ([]Suggestion, error) {
@@ -222,11 +212,11 @@ func (s *Service) fetchSuggest(ctx context.Context, tenantID int64, req SuggestR
 	var err error
 	switch {
 	case strings.HasPrefix(req.Field, "@"):
-		rows, err = s.repo.SuggestAttribute(ctx, tenantID, req.StartTime, req.EndTime, req.Field, req.Prefix, limit)
+		rows, err = s.repo.SuggestAttribute(ctx, tenantID, req.StartMs, req.EndMs, req.Field, req.Prefix, limit)
 	case !IsScalarField(req.Field):
-		return nil, fmt.Errorf("suggest: unknown scalar field %q", req.Field)
+		return nil, errorcode.ValidationError{Msg: fmt.Sprintf("suggest: unknown scalar field %q", req.Field)}
 	default:
-		rows, err = s.repo.SuggestScalar(ctx, tenantID, req.StartTime, req.EndTime, req.Field, req.Prefix, limit)
+		rows, err = s.repo.SuggestScalar(ctx, tenantID, req.StartMs, req.EndMs, req.Field, req.Prefix, limit)
 	}
 	if err != nil {
 		return nil, err

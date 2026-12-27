@@ -15,7 +15,7 @@ type Module struct {
 
 func NewModule(sqlDB *sql.DB, chConn clickhouse.Conn) *Module {
 	repo := NewRepository(sqlDB)
-	svc := NewService(repo)
+	svc := NewService(repo, chConn)
 	return &Module{handler: NewHandler(svc, query.NewRegistry(chConn))}
 }
 

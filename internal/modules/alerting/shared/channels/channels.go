@@ -41,7 +41,7 @@ func MarkDelivered(ctx context.Context, db *sqlx.DB, id int64, at time.Time, del
 	}
 	_, err := dbutil.ExecSQL(ctx, db, "channels.MarkDelivered", `
 		UPDATE optikk.notification_channels
-		   SET last_used_at = ?, last_delivery_at = ?, last_error_text = ?, status = ?
-		 WHERE id = ?`, at, at, errText, status, id)
+		   SET last_used_at = ?, last_delivery_at = IF(?, ?, last_delivery_at), last_error_text = ?, status = ?
+		 WHERE id = ?`, at, deliveryErr == nil, at, errText, status, id)
 	return err
 }

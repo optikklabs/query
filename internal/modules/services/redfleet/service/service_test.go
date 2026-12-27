@@ -26,8 +26,8 @@ func TestBuildEndpointRateSeries(t *testing.T) {
 	if got.Totals.RequestCount[0] != 30 {
 		t.Fatalf("total request count = %d, want 30", got.Totals.RequestCount[0])
 	}
-	if len(got.Timestamps) != 2 || got.Timestamps[0] != start.UnixMilli() {
-		t.Fatalf("timestamps = %v", got.Timestamps)
+	if len(got.TimestampsMs) != 2 || got.TimestampsMs[0] != start.UnixMilli() {
+		t.Fatalf("timestampsMs = %v", got.TimestampsMs)
 	}
 	if got.Series[0].ErrorRate[1] != nil || got.Totals.ErrorRate[1] != nil {
 		t.Fatal("empty buckets must preserve null rates")

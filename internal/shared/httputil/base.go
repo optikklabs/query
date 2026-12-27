@@ -1,6 +1,7 @@
 package httputil
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -45,13 +46,13 @@ func ClientIP(r *http.Request) string {
 	return host
 }
 
-// WriteJSON encodes v before committing the status, so a value that cannot
-// be encoded (a NaN, say) becomes a 500 failure envelope rather than an empty
-// body under the original status.
-func WriteJSON(w http.ResponseWriter, status int, v any) {
+// WriteJSONContext encodes v before committing the status, so a value that
+// cannot be encoded (a NaN, say) becomes a 500 failure envelope rather than an
+// empty body under the original status.
+func WriteJSONContext(ctx context.Context, w http.ResponseWriter, status int, v any) {
 	body, err := json.Marshal(v)
 	if err != nil {
-		slog.Error("failed to encode json response", slog.Any("error", err))
+		slog.ErrorContext(ctx, "failed to encode json response", slog.Any("error", err))
 		status = http.StatusInternalServerError
 		body, _ = json.Marshal(types.Failure( //nolint:errchkjson // a failure envelope carries only strings and times
 			errorcode.Internal, "failed to encode response", "", w.Header().Get("X-Request-Id")))
@@ -59,7 +60,7 @@ func WriteJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(status)
 	if _, err := w.Write(append(body, '\n')); err != nil {
-		slog.Error("failed to write json response", slog.Any("error", err))
+		slog.ErrorContext(ctx, "failed to write json response", slog.Any("error", err))
 	}
 }
 
@@ -92,16 +93,16 @@ func decodeJSON(w http.ResponseWriter, r *http.Request, v any) error {
 	return err
 }
 
-func RespondOK(w http.ResponseWriter, data any) {
-	WriteJSON(w, http.StatusOK, types.Success(data))
+func RespondOK(w http.ResponseWriter, r *http.Request, data any) {
+	WriteJSONContext(r.Context(), w, http.StatusOK, types.Success(data))
 }
 
-func RespondAccepted(w http.ResponseWriter, data any) {
-	WriteJSON(w, http.StatusAccepted, types.Success(data))
+func RespondAccepted(w http.ResponseWriter, r *http.Request, data any) {
+	WriteJSONContext(r.Context(), w, http.StatusAccepted, types.Success(data))
 }
 
-func RespondOKWithComparison(w http.ResponseWriter, data, comparison any) {
-	WriteJSON(w, http.StatusOK, types.SuccessWithComparison(data, comparison))
+func RespondOKWithComparison(w http.ResponseWriter, r *http.Request, data, comparison any) {
+	WriteJSONContext(r.Context(), w, http.StatusOK, types.SuccessWithComparison(data, comparison))
 }
 
 // RespondErrorWithCause writes a failure envelope. Server errors and any
@@ -126,7 +127,7 @@ func RespondErrorWithCause(w http.ResponseWriter, r *http.Request, status int, c
 		}
 		slog.ErrorContext(r.Context(), "request error", attrs...)
 	}
-	WriteJSON(w, status, types.Failure(code, msg, r.URL.Path, requestID))
+	WriteJSONContext(r.Context(), w, status, types.Failure(code, msg, r.URL.Path, requestID))
 }
 
 // RespondServiceError maps the shared errorcode error kinds to their HTTP
@@ -244,7 +245,7 @@ func QueryLimit(w http.ResponseWriter, r *http.Request, def, maxLimit int) (int,
 	return limit, true
 }
 
-// ParseRequiredRange reads the startTime/endTime query params as Unix
+// ParseRequiredRange reads the startMs/endMs query params as Unix
 // milliseconds and answers 400 when the window is missing, inverted or
 // longer than 30 days.
 func ParseRequiredRange(w http.ResponseWriter, r *http.Request) (startMs, endMs int64, ok bool) {
@@ -268,21 +269,21 @@ func requireRange(w http.ResponseWriter, r *http.Request, maxMs int64) (startMs,
 // parseRange validates the window; maxMs of 0 leaves its length unbounded.
 func parseRange(r *http.Request, maxMs int64) (startMs, endMs int64, err error) {
 	q := r.URL.Query()
-	startMs, startErr := strconv.ParseInt(q.Get("startTime"), 10, 64)
-	endMs, endErr := strconv.ParseInt(q.Get("endTime"), 10, 64)
+	startMs, startErr := strconv.ParseInt(q.Get("startMs"), 10, 64)
+	endMs, endErr := strconv.ParseInt(q.Get("endMs"), 10, 64)
 	if startErr != nil || endErr != nil {
-		return 0, 0, errors.New("startTime and endTime must be positive Unix milliseconds")
+		return 0, 0, errors.New("startMs and endMs must be positive Unix milliseconds")
 	}
 	if maxMs == filterutil.MaxTimeRangeMs {
 		return startMs, endMs, filterutil.ValidateTimeRange(startMs, endMs)
 	}
 	switch {
 	case startMs <= 0 || endMs <= 0:
-		return 0, 0, errors.New("startTime and endTime must be positive Unix milliseconds")
+		return 0, 0, errors.New("startMs and endMs must be positive Unix milliseconds")
 	case startMs >= endMs:
-		return 0, 0, errors.New("startTime must be before endTime")
+		return 0, 0, errors.New("startMs must be before endMs")
 	case maxMs > 0 && endMs-startMs > maxMs:
-		return 0, 0, errors.New("time range must not exceed 30 days")
+		return 0, 0, fmt.Errorf("time range must not exceed %s", time.Duration(maxMs)*time.Millisecond)
 	}
 	return startMs, endMs, nil
 }

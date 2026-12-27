@@ -103,7 +103,7 @@ func toSpanListItems(rows []repository.TraceSpanRow) []models.SpanListItem {
 			HasError:      r.HasError,
 			DurationMs:    r.DurationMs(),
 			Timestamp:     r.Timestamp,
-			StartNs:       r.Timestamp.UnixNano(),
+			StartMs:       r.Timestamp.UnixMilli(),
 		})
 	}
 	return items

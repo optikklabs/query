@@ -26,6 +26,6 @@ func (h *Handler) Complete(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		httputil.RespondServiceError(w, r, err, "Failed to run playground completion")
 	default:
-		httputil.RespondOK(w, res)
+		httputil.RespondOK(w, r, res)
 	}
 }

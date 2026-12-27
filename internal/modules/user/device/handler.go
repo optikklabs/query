@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/optikklabs/query/internal/modules/user/shared"
+	"github.com/optikklabs/query/internal/shared/contracts"
 	"github.com/optikklabs/query/internal/shared/errorcode"
 	"github.com/optikklabs/query/internal/shared/httputil"
 )
@@ -28,7 +28,7 @@ func (h *Handler) DeviceCode(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondServiceError(w, r, err, "Failed to start device authorization")
 		return
 	}
-	httputil.RespondOK(w, resp)
+	httputil.RespondOK(w, r, resp)
 }
 
 func (h *Handler) DeviceToken(w http.ResponseWriter, r *http.Request) {
@@ -40,7 +40,7 @@ func (h *Handler) DeviceToken(w http.ResponseWriter, r *http.Request) {
 	session, err := h.Service.PollDeviceToken(r.Context(), strings.TrimSpace(req.DeviceCode), httputil.ClientIP(r))
 	switch {
 	case err == nil:
-		httputil.RespondOK(w, DeviceTokenResponse{Status: "complete", Session: &session})
+		httputil.RespondOK(w, r, DeviceTokenResponse{Status: "complete", Session: &session})
 	case errors.Is(err, ErrDeviceAuthPending),
 		errors.Is(err, ErrDeviceSlowDown),
 		errors.Is(err, ErrDeviceAccessDenied),
@@ -62,7 +62,7 @@ func (h *Handler) DeviceLookup(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondServiceError(w, r, err, "Failed to look up device code")
 		return
 	}
-	httputil.RespondOK(w, resp)
+	httputil.RespondOK(w, r, resp)
 }
 
 func (h *Handler) DeviceApprove(w http.ResponseWriter, r *http.Request) {
@@ -76,7 +76,7 @@ func (h *Handler) DeviceApprove(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondServiceError(w, r, err, "Failed to approve device")
 		return
 	}
-	httputil.RespondOK(w, shared.MessageResponse{Message: "Device approved. Return to your terminal."})
+	httputil.RespondOK(w, r, contracts.OKResponse{OK: true})
 }
 
 func (h *Handler) DeviceDeny(w http.ResponseWriter, r *http.Request) {
@@ -90,5 +90,5 @@ func (h *Handler) DeviceDeny(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondServiceError(w, r, err, "Failed to deny device")
 		return
 	}
-	httputil.RespondOK(w, shared.MessageResponse{Message: "Device sign-in denied."})
+	httputil.RespondOK(w, r, contracts.OKResponse{OK: true})
 }

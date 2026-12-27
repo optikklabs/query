@@ -45,7 +45,7 @@ func (a *App) Start(ctx context.Context) error {
 	a.addMetricsServerActor(ctx, &g)
 
 	err := g.Run()
-	a.stopBackgroundModules()
+	a.stopBackgroundModules(ctx)
 	if closeErr := a.Infra.Close(); closeErr != nil {
 		slog.WarnContext(ctx, "error closing infrastructure", slog.Any("error", closeErr))
 	}
@@ -81,11 +81,11 @@ func (a *App) startBackgroundModules() {
 	}
 }
 
-func (a *App) stopBackgroundModules() {
+func (a *App) stopBackgroundModules(ctx context.Context) {
 	for _, mod := range a.Modules {
 		if r, ok := mod.(BackgroundRunner); ok {
 			if stopErr := r.Stop(); stopErr != nil {
-				slog.Warn("error stopping module", slog.String("module", mod.Name()), slog.Any("error", stopErr))
+				slog.WarnContext(ctx, "error stopping module", slog.String("module", mod.Name()), slog.Any("error", stopErr))
 			}
 		}
 	}

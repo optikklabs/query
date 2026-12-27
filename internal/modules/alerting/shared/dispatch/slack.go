@@ -109,6 +109,9 @@ func buildAttachment(p Payload) slackAttachment {
 			{Title: "Threshold", Value: tmpl.FormatFloat(p.Threshold), Short: true},
 		},
 	}
+	if p.Missing {
+		att.Fields = nil
+	}
 	if p.ScopeSummary != "" {
 		att.Fields = append(att.Fields, slackField{Title: "Scope", Value: p.ScopeSummary, Short: false})
 	}

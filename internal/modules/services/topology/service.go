@@ -57,7 +57,7 @@ func nodeAggsFromRows(rows []nodeAggRow) []topo.NodeAgg {
 	out := make([]topo.NodeAgg, len(rows))
 	for i, r := range rows {
 		out[i] = topo.NodeAgg{
-			Service:      r.ServiceName,
+			Service:      r.Service,
 			RequestCount: int64(r.RequestCount),
 			ErrorCount:   int64(r.ErrorCount),
 			P50Ms:        r.P50Ms,

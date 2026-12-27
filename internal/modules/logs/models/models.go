@@ -3,32 +3,32 @@ package models
 import "time"
 
 type Log struct {
-	ID                string             `json:"id"`
-	Timestamp         uint64             `json:"timestamp,string"`
-	ObservedTimestamp uint64             `json:"observedTimestamp,string"`
-	SeverityText      string             `json:"severityText"`
-	SeverityNumber    uint8              `json:"severityNumber"`
-	SeverityBucket    uint8              `json:"severityBucket"`
-	Body              string             `json:"body"`
-	TraceID           string             `json:"traceId"`
-	SpanID            string             `json:"spanId"`
-	TraceFlags        uint32             `json:"traceFlags"`
-	ServiceName       string             `json:"service"`
-	Host              string             `json:"host"`
-	Pod               string             `json:"pod"`
-	Container         string             `json:"container"`
-	Environment       string             `json:"environment"`
-	AttributesString  map[string]string  `json:"attributesString,omitempty"`
-	AttributesNumber  map[string]float64 `json:"attributesNumber,omitempty"`
-	AttributesBool    map[string]bool    `json:"attributesBool,omitempty"`
-	ScopeName         string             `json:"scopeName"`
-	ScopeVersion      string             `json:"scopeVersion"`
+	ID                  string             `json:"id"`
+	TimestampMs         int64              `json:"timestampMs"`
+	ObservedTimestampMs int64              `json:"observedTimestampMs"`
+	SeverityText        string             `json:"severityText"`
+	SeverityNumber      uint8              `json:"severityNumber"`
+	SeverityBucket      uint8              `json:"severityBucket"`
+	Body                string             `json:"body"`
+	TraceID             string             `json:"traceId"`
+	SpanID              string             `json:"spanId"`
+	TraceFlags          uint32             `json:"traceFlags"`
+	Service             string             `json:"service"`
+	Host                string             `json:"host"`
+	Pod                 string             `json:"pod"`
+	Container           string             `json:"container"`
+	Environment         string             `json:"environment"`
+	AttributesString    map[string]string  `json:"attributesString,omitempty"`
+	AttributesNumber    map[string]float64 `json:"attributesNumber,omitempty"`
+	AttributesBool      map[string]bool    `json:"attributesBool,omitempty"`
+	ScopeName           string             `json:"scopeName"`
+	ScopeVersion        string             `json:"scopeVersion"`
 }
 
 type LogRow struct {
 	LogID             string             `ch:"log_id"`
 	Timestamp         time.Time          `ch:"timestamp"`
-	ObservedTimestamp uint64             `ch:"observed_timestamp"`
+	ObservedTimestamp time.Time          `ch:"observed_timestamp"`
 	SeverityText      string             `ch:"severity_text"`
 	SeverityNumber    uint8              `ch:"severity_number"`
 	SeverityBucket    uint8              `ch:"severity_bucket"`
@@ -36,7 +36,7 @@ type LogRow struct {
 	TraceID           string             `ch:"trace_id"`
 	SpanID            string             `ch:"span_id"`
 	TraceFlags        uint32             `ch:"trace_flags"`
-	ServiceName       string             `ch:"service"`
+	Service           string             `ch:"service"`
 	Host              string             `ch:"host"`
 	Pod               string             `ch:"pod"`
 	Container         string             `ch:"container"`
@@ -58,10 +58,8 @@ type FacetValue struct {
 	Count uint64 `json:"count"`
 }
 
-var SeverityLabels = []string{"UNSET", "DEBUG", "INFO", "WARN", "ERROR", "FATAL"}
-
 type Facets struct {
-	Severity    []string     `json:"severityBucket"`
+	Severity    []string     `json:"severity"`
 	Service     []FacetValue `json:"service"`
 	Host        []FacetValue `json:"host"`
 	Pod         []FacetValue `json:"pod"`
@@ -81,4 +79,5 @@ type TrendBucket struct {
 	Warn         uint64 `json:"warn"`
 	Info         uint64 `json:"info"`
 	Debug        uint64 `json:"debug"`
+	Unset        uint64 `json:"unset"`
 }

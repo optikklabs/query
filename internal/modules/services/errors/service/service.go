@@ -35,7 +35,7 @@ func (s *Service) GetServiceErrorRate(ctx context.Context, tenantID int64, start
 				RequestCount: total,
 				ErrorCount:   errs,
 				ErrorRate:    metrics.Percentage(errs, total),
-				AvgLatency:   metrics.AvgLatency(row.DurationMsSum, row.RequestCount),
+				AvgMs:        metrics.AvgLatency(row.DurationMsSum, row.RequestCount),
 			}
 		}), nil
 }
@@ -59,12 +59,12 @@ func fillServicePoints(
 
 	named := make([]models.RawServiceRateRow, 0, len(raw))
 	for _, row := range raw {
-		if row.ServiceName != "" {
+		if row.Service != "" {
 			named = append(named, row)
 		}
 	}
 	services, _, series := timebucket.FillGapsKeyed(startMs, endMs, grain, named,
-		func(r models.RawServiceRateRow) string { return r.ServiceName }, at, point)
+		func(r models.RawServiceRateRow) string { return r.Service }, at, point)
 	for i, svc := range services {
 		for j := range series[i] {
 			series[i][j].ServiceName = svc
@@ -85,7 +85,7 @@ func (s *Service) GetErrorGroupDetail(ctx context.Context, tenantID int64, start
 		GroupID:           groupID,
 		ServiceName:       row.ServiceName,
 		OperationName:     row.OperationName,
-		HTTPStatusCode:    row.HTTPStatusCode,
+		HTTPStatus:        row.HTTPStatusCode,
 		ErrorCount:        int64(row.ErrorCount),
 		LastOccurrenceMs:  row.LastOccurrence.UnixMilli(),
 		FirstOccurrenceMs: row.FirstOccurrence.UnixMilli(),
@@ -105,11 +105,11 @@ func (s *Service) GetErrorGroupLatestOccurrence(ctx context.Context, tenantID in
 		SpanID:         row.SpanID,
 		TimestampMs:    row.Timestamp.UnixMilli(),
 		DurationMs:     row.DurationMs,
-		Message:        row.ExceptionMessage,
+		StatusMessage:  row.ExceptionMessage,
 		Stacktrace:     row.StackTrace,
 		HTTPMethod:     row.HTTPMethod,
 		HTTPRoute:      row.HTTPRoute,
-		HTTPStatusCode: row.HTTPStatusCode,
+		HTTPStatus:     row.HTTPStatusCode,
 		ServiceVersion: row.ServiceVersion,
 		Environment:    row.Environment,
 		Pod:            row.Pod,
@@ -136,15 +136,18 @@ func (s *Service) GetErrorGroupFacets(ctx context.Context, tenantID int64, start
 		if len(dimRows) == 0 {
 			continue
 		}
-		total := totDim[col]
-		facets := make([]models.ErrorFacet, len(dimRows))
-		for i, r := range dimRows {
+		total := int64(dimRows[0].Total)
+		facets := make([]models.ErrorFacet, 0, len(dimRows)+1)
+		for _, r := range dimRows {
 			cnt := int64(r.Count)
-			facets[i] = models.ErrorFacet{
+			facets = append(facets, models.ErrorFacet{
 				Name:  r.Value,
 				Count: cnt,
 				Pct:   metrics.Percentage(cnt, total),
-			}
+			})
+		}
+		if rest := total - totDim[col]; rest > 0 {
+			facets = append(facets, models.ErrorFacet{Name: "Other", Count: rest, Pct: metrics.Percentage(rest, total)})
 		}
 		groups = append(groups, models.ErrorFacetGroup{Key: col, Facets: facets})
 	}
@@ -166,13 +169,13 @@ func (s *Service) GetErrorGroupTraces(ctx context.Context, tenantID int64, start
 			SpanID:      row.SpanID,
 			TimestampMs: row.Timestamp.UnixMilli(),
 			DurationMs:  row.DurationMs,
-			StatusCode:  row.StatusCode,
+			Status:      row.StatusCode,
 		}
 	}
 	return models.PaginatedErrorTraces{Results: traces, PageInfo: pageInfo}, nil
 }
 
-func (s *Service) GetErrorGroupTimeseries(ctx context.Context, tenantID int64, startMs, endMs int64, groupID string) ([]models.TimeSeriesPoint, error) {
+func (s *Service) GetErrorGroupTimeseries(ctx context.Context, tenantID int64, startMs, endMs int64, groupID string) ([]models.ErrorCountPoint, error) {
 	raw, err := s.repo.ErrorGroupTimeseriesRows(ctx, tenantID, startMs, endMs, groupID)
 	if err != nil {
 		return nil, err
@@ -181,8 +184,8 @@ func (s *Service) GetErrorGroupTimeseries(ctx context.Context, tenantID int64, s
 	grain := timebucket.DisplayGrain(endMs - startMs)
 	return timebucket.FillGaps(startMs, endMs, grain, raw,
 		func(r models.RawTimeBucketCountRow) time.Time { return r.BucketAt },
-		func(t time.Time, row models.RawTimeBucketCountRow, _ bool) models.TimeSeriesPoint {
-			return models.TimeSeriesPoint{TimestampMs: t.UnixMilli(), ErrorCount: int64(row.Count)}
+		func(t time.Time, row models.RawTimeBucketCountRow, _ bool) models.ErrorCountPoint {
+			return models.ErrorCountPoint{TimestampMs: t.UnixMilli(), ErrorCount: int64(row.Count)}
 		}), nil
 }
 

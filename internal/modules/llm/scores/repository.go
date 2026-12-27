@@ -20,19 +20,11 @@ func NewRepository(db clickhouse.Conn) *Repository {
 	return &Repository{db: db}
 }
 
-type scoreInsert struct {
-	TenantID    int64
-	TraceID     string
-	SpanID      string
-	SessionID   string
-	UserID      string
+type scoreContext struct {
 	Service     string
 	Environment string
-	Name        string
-	DataType    string
-	Value       float64
-	StringValue string
-	Comment     string
+	SessionID   string
+	UserID      string
 }
 
 // traceLookbackMs bounds how far back a scored trace is searched for.
@@ -40,7 +32,7 @@ const traceLookbackMs = int64(30 * 24 * time.Hour / time.Millisecond)
 
 // LookupTraceContext copies the scored trace's service, environment,
 // session and user onto the score; sql.ErrNoRows means no such trace.
-func (r *Repository) LookupTraceContext(ctx context.Context, tenantID int64, traceID string) (scoreInsert, error) {
+func (r *Repository) LookupTraceContext(ctx context.Context, tenantID int64, traceID string) (scoreContext, error) {
 	nowMs := time.Now().UnixMilli()
 	query := `
 		SELECT argMax(service, (timestamp, span_id)) AS service_any,
@@ -60,22 +52,12 @@ func (r *Repository) LookupTraceContext(ctx context.Context, tenantID int64, tra
 	}
 	args := append(chargs.RangeArgs(tenantID, nowMs-traceLookbackMs, nowMs), clickhouse.Named("traceID", traceID))
 	if err := dbutil.QueryRowCH(dbutil.ExplorerCtx(ctx), r.db, "llm.scores.LookupTraceContext", &row, query, args...); err != nil {
-		return scoreInsert{}, err
+		return scoreContext{}, err
 	}
-	return scoreInsert{
+	return scoreContext{
 		Service: row.Service, Environment: row.Environment,
 		SessionID: row.SessionID, UserID: row.UserID,
 	}, nil
-}
-
-func (r *Repository) Insert(ctx context.Context, s scoreInsert) error {
-	query := `INSERT INTO ` + scoresTable + `
-		(tenant_id, timestamp, trace_id, span_id, session_id, user_id, service,
-		 environment, name, source, data_type, value, string_value, comment, evaluator_id)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'human', ?, ?, ?, ?, 0)`
-	return r.db.Exec(ctx, query,
-		uint32(s.TenantID), time.Now(), s.TraceID, s.SpanID, s.SessionID, s.UserID,
-		s.Service, s.Environment, s.Name, s.DataType, s.Value, s.StringValue, s.Comment)
 }
 
 func (r *Repository) Summary(ctx context.Context, tenantID, startMs, endMs int64) ([]summaryRow, error) {

@@ -71,13 +71,14 @@ func TestParseIDParam(t *testing.T) {
 func TestParseRangeRejectsInvalidWindows(t *testing.T) {
 	for _, target := range []string{
 		"/",
-		"/?startTime=1000",
-		"/?endTime=2000",
+		"/?startMs=1000",
+		"/?endMs=2000",
 		"/?start=1000&end=2000",
-		"/?startTime=2000&endTime=1000",
-		"/?startTime=1000&endTime=1000",
-		"/?startTime=1&endTime=2592000002",
-		"/?startTime=abc&endTime=2000",
+		"/?startTime=1000&endTime=2000",
+		"/?startMs=2000&endMs=1000",
+		"/?startMs=1000&endMs=1000",
+		"/?startMs=1&endMs=2592000002",
+		"/?startMs=abc&endMs=2000",
 	} {
 		req := httptest.NewRequest(http.MethodGet, target, http.NoBody)
 		if _, _, err := parseRange(req, filterutil.MaxTimeRangeMs); err == nil {
@@ -87,7 +88,7 @@ func TestParseRangeRejectsInvalidWindows(t *testing.T) {
 }
 
 func TestParseRangeAcceptsValidWindow(t *testing.T) {
-	req := httptest.NewRequest(http.MethodGet, "/?startTime=1000&endTime=2000", http.NoBody)
+	req := httptest.NewRequest(http.MethodGet, "/?startMs=1000&endMs=2000", http.NoBody)
 	start, end, err := parseRange(req, filterutil.MaxTimeRangeMs)
 	if err != nil {
 		t.Fatalf("parseRange: %v", err)
@@ -143,5 +144,16 @@ func TestComparisonShift(t *testing.T) {
 		if got != tc.want || (err == nil) != tc.ok {
 			t.Errorf("comparisonShift(%q) = (%d, %v), want (%d, ok=%v)", tc.preset, got, err, tc.want, tc.ok)
 		}
+	}
+}
+
+func TestMonthRangeCap(t *testing.T) {
+	const month = 31 * 86400000
+	req := httptest.NewRequest(http.MethodGet, fmt.Sprintf("/?startMs=1&endMs=%d", month+1), http.NoBody)
+	if _, _, err := parseRange(req, month); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := parseRange(req, filterutil.MaxTimeRangeMs); err == nil {
+		t.Fatal("general range cap changed")
 	}
 }

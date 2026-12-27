@@ -20,7 +20,7 @@ func (s *Service) GetSummary(ctx context.Context, tenantID, startMs, endMs int64
 	out := models.QuerySummary{
 		QueryHash:      hash,
 		QueryText:      raw.QueryText,
-		DbSystem:       raw.DbSystem,
+		DBSystem:       raw.DbSystem,
 		CollectionName: raw.CollectionName,
 		OperationName:  operationName(raw.QueryText),
 		CallCount:      int64(raw.CallCount),

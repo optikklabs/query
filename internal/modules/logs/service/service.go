@@ -19,8 +19,8 @@ func IsSuggestableScalarField(field string) bool {
 	return repository.IsSuggestableScalarField(field)
 }
 
-func (s *Service) GetByTraceID(ctx context.Context, tenantID int64, traceID string, limit int) ([]models.Log, error) {
-	rows, err := s.repo.FetchLogsByTrace(ctx, tenantID, traceID, limit)
+func (s *Service) GetByTraceID(ctx context.Context, tenantID int64, traceID string, startMs, endMs int64, limit int) ([]models.Log, error) {
+	rows, err := s.repo.FetchLogsByTrace(ctx, tenantID, traceID, startMs, endMs, limit)
 	if err != nil {
 		return nil, err
 	}

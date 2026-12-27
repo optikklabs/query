@@ -74,18 +74,18 @@ func (s *Service) GetRequestRateTimeSeries(ctx context.Context, f filter.Filters
 	grainSec := grain.Seconds()
 
 	services, buckets, series := timebucket.FillGapsKeyed(f.StartMs, f.EndMs, grain, rows,
-		func(r models.ServiceRequestRateRow) string { return r.ServiceName },
+		func(r models.ServiceRequestRateRow) string { return r.Service },
 		func(r models.ServiceRequestRateRow) time.Time { return r.BucketAt },
 		func(_ time.Time, row models.ServiceRequestRateRow, _ bool) float64 {
 			return float64(row.RequestCount) / grainSec
 		})
 
 	out := models.RequestRateSeries{
-		Timestamps: make([]int64, len(buckets)),
-		Series:     make([]models.RequestRateEntry, len(services)),
+		TimestampsMs: make([]int64, len(buckets)),
+		Series:       make([]models.RequestRateEntry, len(services)),
 	}
 	for i, t := range buckets {
-		out.Timestamps[i] = t.UnixMilli()
+		out.TimestampsMs[i] = t.UnixMilli()
 	}
 	for i, svc := range services {
 		out.Series[i] = models.RequestRateEntry{ServiceName: svc, RPS: series[i]}
@@ -239,8 +239,8 @@ func totalCell(grainSec float64) func(time.Time, serviceBucketTotal, bool) endpo
 
 func assembleEndpointRateSeries(operations []string, buckets []time.Time, series [][]endpointSeriesCell, totals []endpointSeriesCell) models.EndpointRateSeries {
 	out := models.EndpointRateSeries{
-		Timestamps: make([]int64, len(buckets)),
-		Series:     make([]models.EndpointRateEntry, len(operations)),
+		TimestampsMs: make([]int64, len(buckets)),
+		Series:       make([]models.EndpointRateEntry, len(operations)),
 		Totals: models.EndpointRateTotals{
 			RPS:          make([]float64, len(buckets)),
 			RequestCount: make([]uint64, len(buckets)),
@@ -248,7 +248,7 @@ func assembleEndpointRateSeries(operations []string, buckets []time.Time, series
 		},
 	}
 	for i, bucket := range buckets {
-		out.Timestamps[i] = bucket.UnixMilli()
+		out.TimestampsMs[i] = bucket.UnixMilli()
 	}
 	for i, c := range totals {
 		out.Totals.RPS[i], out.Totals.RequestCount[i], out.Totals.ErrorRate[i] = c.rps, c.count, c.errRate

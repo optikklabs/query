@@ -5,6 +5,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/optikklabs/query/internal/shared/contracts"
 	"github.com/optikklabs/query/internal/shared/errorcode"
 	"github.com/optikklabs/query/internal/shared/httputil"
 )
@@ -27,7 +28,7 @@ func (h *Handler) ListMetricNames(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	httputil.RespondOK(w, MetricNamesResponse{Metrics: entries})
+	httputil.RespondOK(w, r, contracts.ItemsResponse[MetricNameEntry]{Items: entries})
 }
 
 func (h *Handler) ListTags(w http.ResponseWriter, r *http.Request) {
@@ -48,7 +49,7 @@ func (h *Handler) ListTags(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondServiceError(w, r, err, "Failed to list tags")
 		return
 	}
-	httputil.RespondOK(w, TagsResponse{Tags: tags})
+	httputil.RespondOK(w, r, contracts.ItemsResponse[TagEntry]{Items: tags})
 }
 
 func (h *Handler) Query(w http.ResponseWriter, r *http.Request) {
@@ -67,5 +68,5 @@ func (h *Handler) Query(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondServiceError(w, r, err, "Failed to execute explorer query")
 		return
 	}
-	httputil.RespondOK(w, result)
+	httputil.RespondOK(w, r, result)
 }

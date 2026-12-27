@@ -1,6 +1,10 @@
 package sessions
 
-import "time"
+import (
+	"time"
+
+	"github.com/optikklabs/query/internal/shared/contracts"
+)
 
 type SessionsOverviewResponse struct {
 	Sessions uint64 `json:"sessions"`
@@ -16,37 +20,39 @@ type Session struct {
 	UserID     string   `json:"userId"`
 	Preview    string   `json:"preview"`
 	Turns      uint64   `json:"turns"`
-	DurationMs int64    `json:"durationMs"`
-	Cost       float64  `json:"cost"`
+	DurationMs float64  `json:"durationMs"`
+	Cost       *float64 `json:"cost"`
 	AvgScore   *float64 `json:"avgScore"`
-	LastMs     int64    `json:"lastMs"`
+	LastSeenMs int64    `json:"lastSeenMs"`
 }
 
 type SessionsQueryRequest struct {
-	StartTime int64 `json:"startTime"`
-	EndTime   int64 `json:"endTime"`
-	Limit     int   `json:"limit"`
-}
-
-type SessionsQueryResponse struct {
-	Sessions []Session `json:"sessions"`
+	StartMs int64 `json:"startMs"`
+	EndMs   int64 `json:"endMs"`
+	Limit   int   `json:"limit"`
 }
 
 type Turn struct {
-	TraceID    string  `json:"traceId"`
-	StartMs    int64   `json:"startMs"`
-	DurationMs int64   `json:"durationMs"`
-	Model      string  `json:"model"`
-	UserText   string  `json:"userText"`
-	OutputText string  `json:"outputText"`
-	Cost       float64 `json:"cost"`
+	TraceID    string   `json:"traceId"`
+	StartMs    int64    `json:"startMs"`
+	DurationMs float64  `json:"durationMs"`
+	Model      string   `json:"model"`
+	UserText   string   `json:"userText"`
+	OutputText string   `json:"outputText"`
+	Cost       *float64 `json:"cost"`
+}
+
+type turnCursor struct {
+	Timestamp time.Time `json:"ts"`
+	TraceID   string    `json:"t"`
 }
 
 type SessionDetailResponse struct {
-	SessionID string `json:"sessionId"`
-	Service   string `json:"service"`
-	UserID    string `json:"userId"`
-	Turns     []Turn `json:"turns"`
+	PageInfo  contracts.PageInfo `json:"pageInfo"`
+	SessionID string             `json:"sessionId"`
+	Service   string             `json:"service"`
+	UserID    string             `json:"userId"`
+	Turns     []Turn             `json:"turns"`
 }
 
 type sessionRow struct {
@@ -55,16 +61,16 @@ type sessionRow struct {
 	UserID     string    `ch:"user_id"`
 	Preview    string    `ch:"preview"`
 	Turns      uint64    `ch:"turns"`
-	DurationMs int64     `ch:"duration_ms"`
-	Cost       float64   `ch:"cost"`
+	DurationMs float64   `ch:"duration_ms"`
+	Cost       *float64  `ch:"cost"`
 	LastTs     time.Time `ch:"last_ts"`
 }
 
 type overviewRow struct {
-	Sessions   uint64  `ch:"sessions"`
-	Turns      uint64  `ch:"turns"`
-	DurationMs float64 `ch:"duration_ms"`
-	Cost       float64 `ch:"cost"`
+	Sessions   uint64   `ch:"sessions"`
+	Turns      uint64   `ch:"turns"`
+	DurationMs float64  `ch:"duration_ms"`
+	Cost       *float64 `ch:"cost"`
 }
 
 type identityRow struct {
@@ -75,9 +81,9 @@ type identityRow struct {
 type turnRow struct {
 	TraceID    string    `ch:"trace_id"`
 	Start      time.Time `ch:"start_ts"`
-	DurationMs int64     `ch:"duration_ms"`
+	DurationMs float64   `ch:"duration_ms"`
 	Model      string    `ch:"model"`
 	UserText   string    `ch:"user_text"`
 	OutputText string    `ch:"output_text"`
-	Cost       float64   `ch:"cost"`
+	Cost       *float64  `ch:"cost"`
 }

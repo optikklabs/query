@@ -11,6 +11,7 @@ import (
 	"github.com/optikklabs/query/internal/modules/alerting/shared/query"
 	"github.com/optikklabs/query/internal/shared/errorcode"
 	"github.com/optikklabs/query/internal/shared/filterutil"
+	"github.com/optikklabs/query/internal/shared/nullable"
 )
 
 var ErrNotAlerting = errorcode.ConflictError{Msg: "monitor is not currently alerting"}
@@ -41,10 +42,10 @@ func validWindow(windowMs int64) error {
 }
 
 type TestResult struct {
-	Value         float64 `json:"value"`
-	HasData       bool    `json:"hasData"`
-	WouldDecideAs string  `json:"wouldDecideAs"`
-	Threshold     float64 `json:"threshold"`
+	Value         *float64 `json:"value"`
+	HasData       bool     `json:"hasData"`
+	WouldDecideAs string   `json:"wouldDecideAs"`
+	Threshold     *float64 `json:"threshold"`
 }
 
 // Test evaluates the monitor now and reports the status it would move to,
@@ -64,12 +65,12 @@ func (s *Service) Test(ctx context.Context, tenantID, id int64, queries query.Re
 		return TestResult{}, err
 	}
 	d := expr.Decide(state, row.Conditions, res.Value, res.HasData, row.RenotifyEverySec.Int64, now)
-	return TestResult{
-		Value:         res.Value,
-		HasData:       res.HasData,
-		WouldDecideAs: d.NewStatus,
-		Threshold:     *row.Conditions.AlertThreshold,
-	}, nil
+	result := TestResult{HasData: res.HasData, WouldDecideAs: d.NewStatus}
+	if res.HasData {
+		result.Value = &res.Value
+		result.Threshold = new(expr.Threshold(row.Conditions, d))
+	}
+	return result, nil
 }
 
 type SeriesResponse struct {
@@ -97,7 +98,7 @@ func (s *Service) Series(ctx context.Context, tenantID, id int64, queries query.
 	}
 	cond := row.Conditions
 	return SeriesResponse{
-		Points:            points,
+		Points:            nullable.OrEmpty(points),
 		AlertThreshold:    cond.AlertThreshold,
 		WarnThreshold:     cond.WarnThreshold,
 		RecoveryThreshold: cond.RecoveryThreshold,
@@ -167,8 +168,13 @@ func (s *Service) StatusTimeline(ctx context.Context, tenantID, id int64, window
 // eventStatus is the band status an event leaves the monitor in; "" (no
 // event yet) reads as ok.
 func eventStatus(kind string) string {
-	if kind == models.EventTriggered {
+	switch kind {
+	case models.EventTriggered:
 		return models.StatusAlert
+	case models.EventWarning:
+		return models.StatusWarn
+	case models.EventNoData:
+		return models.StatusNoData
 	}
 	return models.StatusOK
 }

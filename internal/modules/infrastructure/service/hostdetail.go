@@ -61,6 +61,9 @@ func (s *Service) GetHostOverview(ctx context.Context, tenantID int64, host stri
 }
 
 func scaleSeries(rows []models.SeriesPoint, def seriesgroup.Def) []models.SeriesPoint {
+	if rows == nil {
+		return []models.SeriesPoint{}
+	}
 	for i := range rows {
 		rows[i].Value *= def.Scale
 	}

@@ -25,7 +25,7 @@ type RunItemInsert struct {
 	DatasetItemID int64
 	OutputJSON    []byte
 	LatencyMs     int
-	CostUsd       float64
+	CostUsd       *float64
 	ScoresJSON    []byte
 	Error         sql.NullString
 }
@@ -33,7 +33,7 @@ type RunItemInsert struct {
 type RunFinal struct {
 	Status        string
 	AvgScoresJSON []byte
-	TotalCostUsd  float64
+	TotalCostUsd  *float64
 	AvgLatencyMs  float64
 	Error         sql.NullString
 }

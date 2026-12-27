@@ -132,3 +132,20 @@ func (r *Repository) ServiceTimeseries(ctx context.Context, tenantID, startMs, e
 	err := dbutil.SelectCH(dbutil.OverviewCtx(ctx), r.db, "ingestion.ServiceTimeseries", &rows, query, chargs.RangeArgs(tenantID, startMs, endMs)...)
 	return rows, err
 }
+
+// Verify counts persisted telemetry by event time, independent of hourly usage accounting.
+func (r *Repository) Verify(ctx context.Context, tenant, start, end int64) (SignalCounts, error) {
+	const bounds = ` PREWHERE tenant_id=@tenantID AND timestamp>=@start AND timestamp<@end)`
+	const sql = `SELECT (SELECT count() FROM optikk.logs` + bounds + ` AS logs,
+ (SELECT count() FROM optikk.spans` + bounds + ` AS spans,
+ (SELECT count() FROM optikk.metrics` + bounds + ` AS metrics`
+	var row SignalCounts
+	err := dbutil.QueryRowCH(dbutil.OverviewCtx(ctx), r.db, "ingestion.Verify", &row, sql, chargs.RangeArgs(tenant, start, end)...)
+	return row, err
+}
+
+type SignalCounts struct {
+	Logs    uint64 `ch:"logs" json:"logs"`
+	Spans   uint64 `ch:"spans" json:"spans"`
+	Metrics uint64 `ch:"metrics" json:"metricDatapoints"`
+}

@@ -100,6 +100,12 @@ func (c Config) Validate() error {
 	if c.ClickHouse.MaxOpenConns <= 0 || c.ClickHouse.MaxIdleConns <= 0 {
 		return errors.New("clickhouse.max_open_conns and clickhouse.max_idle_conns must be positive")
 	}
+	if raw := strings.TrimSpace(c.Ingestion.InternalURL); raw != "" {
+		ingestURL, err := url.Parse(raw)
+		if err != nil || (ingestURL.Scheme != "http" && ingestURL.Scheme != "https") || ingestURL.Host == "" {
+			return errors.New("ingestion.internal_url must be a valid http or https URL")
+		}
+	}
 	if c.Environment == "production" {
 		if !c.Auth.CookieSecure {
 			return errors.New("auth.cookie_secure must be true in production")
@@ -200,6 +206,8 @@ func setDefaults(v *viper.Viper) {
 
 	v.SetDefault("ingestion.public_grpc_endpoint", "ingest.optikk.in:4317")
 	v.SetDefault("ingestion.public_http_endpoint", "https://ingest.optikk.in:4318")
+	v.SetDefault("ingestion.internal_url", "")
+	v.SetDefault("ingestion.internal_token", "")
 
 	v.SetDefault("billing.gb_price_usd", 0.10)
 	v.SetDefault("billing.metric_million_samples_price_usd", 0.10)

@@ -54,6 +54,6 @@ func foldRED(red repository.PodREDRow, out *models.PodOverview) {
 		return
 	}
 	out.ErrorRate = metrics.Percentage(red.ErrorCount, red.RequestCount)
-	out.AvgLatencyMs = new(red.DurationMsSum / float64(red.RequestCount))
-	out.P95LatencyMs = new(red.P95LatencyMs)
+	out.AvgMs = new(red.DurationMsSum / float64(red.RequestCount))
+	out.P95Ms = new(red.P95LatencyMs)
 }

@@ -40,14 +40,14 @@ func buildScanClauses(c spanfilter.Clauses) (queryPrefix, prewhere, where string
 }
 
 func (r *Repository) Query(ctx context.Context, req QueryRequest, cur *TraceCursor) ([]traceIndexRowDTO, error) {
-	c := spanfilter.BuildClauses(req.Filters)
+	c := spanfilter.TraceClauses(req.Filters)
 	prefix, prewhere, where := buildScanClauses(c)
 	args := c.Args
 
 	if cur != nil {
 		where += ` AND (timestamp, trace_id, span_id) < (@curStart, @curTraceID, @curSpanID)`
 		args = append(args,
-			chargs.Nanos("curStart", time.Unix(0, int64(cur.StartNs)).UTC()),
+			chargs.Nanos("curStart", cur.Timestamp),
 			clickhouse.Named("curTraceID", cur.TraceID),
 			clickhouse.Named("curSpanID", cur.SpanID),
 		)
@@ -61,7 +61,7 @@ func (r *Repository) Query(ctx context.Context, req QueryRequest, cur *TraceCurs
 			duration_nano                                              AS duration_ns,
 			service                                                    AS root_service,
 			name                                                       AS root_operation,
-				status_code_string                                         AS root_status,
+				status_code_string                                         AS root_status, is_error=1 AS root_error,
 				http_method                                                AS root_http_method,
 				if(response_status_code = '0', '', response_status_code)    AS root_http_status,
 				http_route                                                  AS root_endpoint,
@@ -106,7 +106,7 @@ func (r *Repository) EnrichTraces(ctx context.Context, tenantID int64, traceIDs 
 }
 
 func (r *Repository) QueryFacets(ctx context.Context, req FacetsRequest) ([]facetDimRow, error) {
-	c := spanfilter.BuildClauses(req.Filters)
+	c := spanfilter.TraceClauses(req.Filters)
 	prefix, prewhere, where := buildScanClauses(c)
 	query := prefix + `SELECT
 			multiIf(
@@ -146,10 +146,10 @@ func (r *Repository) QueryFacets(ctx context.Context, req FacetsRequest) ([]face
 }
 
 func (r *Repository) QueryTrend(ctx context.Context, req TrendRequest) ([]trendRow, error) {
-	c := spanfilter.BuildClauses(req.Filters)
+	c := spanfilter.TraceClauses(req.Filters)
 	prefix, prewhere, where := buildScanClauses(c)
-	grainSQL := timebucket.DisplayGrainSQL(req.EndTime - req.StartTime)
-	query := prefix + `SELECT ` + grainSQL + ` AS time_bucket, count() AS total, countIf(is_error = 1) AS errors FROM optikk.spans_root ` + prewhere + ` ` + where + ` GROUP BY time_bucket ORDER BY time_bucket ASC`
+	grainSQL := timebucket.DisplayGrainSQL(req.EndMs - req.StartMs)
+	query := prefix + `SELECT ` + grainSQL + ` AS time_bucket, count() AS total, countIf(trace_id IN ` + spanfilter.ErrorTraceIDs + `) AS errors FROM optikk.spans_root ` + prewhere + ` ` + where + ` GROUP BY time_bucket ORDER BY time_bucket ASC`
 
 	var rows []trendRow
 	if err := dbutil.SelectCH(dbutil.ExplorerCtx(ctx), r.db, "trend.QueryTrend", &rows, query, c.Args...); err != nil {

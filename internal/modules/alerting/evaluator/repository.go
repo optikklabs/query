@@ -21,21 +21,23 @@ func NewRepository(db *sql.DB) *Repository {
 }
 
 type DueMonitor struct {
+	ClaimID string
 	Monitor models.MonitorRow
 	State   models.MonitorStateRow
 }
 
 type UpdateStateArgs struct {
-	MonitorID          int64
-	PrevStatus         string
-	NewStatus          string
-	CurrentValue       sql.NullFloat64
-	LastEvaluatedAt    time.Time
-	NextEvaluationAt   time.Time
-	TriggeredAt        sql.NullTime
-	LastNotifiedAt     sql.NullTime
-	NoDataSince        sql.NullTime
-	IncrementEvalCount bool
+	MonitorID        int64
+	PrevStatus       string
+	NewStatus        string
+	CurrentValue     sql.NullFloat64
+	LastEvaluatedAt  time.Time
+	NextEvaluationAt time.Time
+	TriggeredAt      sql.NullTime
+	Pending          sql.NullString
+	Deliver          bool
+	NoDataSince      sql.NullTime
+	ClaimID          string
 }
 
 const claimLease = 5 * time.Minute
@@ -70,7 +72,7 @@ func (r *Repository) ClaimDue(ctx context.Context, claimID string, now time.Time
 	}
 	out := make([]DueMonitor, 0, len(rows))
 	for _, row := range rows {
-		out = append(out, DueMonitor{Monitor: row.MonitorRow, State: row.MonitorStateRow})
+		out = append(out, DueMonitor{ClaimID: claimID, Monitor: row.MonitorRow, State: row.MonitorStateRow})
 	}
 	return out, nil
 }
@@ -81,19 +83,15 @@ func (r *Repository) UpdateState(ctx context.Context, args UpdateStateArgs) erro
 	const q = `
 		UPDATE optikk.monitor_state
 		   SET status = ?, current_value = ?, last_evaluated_at = ?, next_evaluation_at = ?,
-		       triggered_at = ?, last_notified_at = COALESCE(?, last_notified_at),
-		       no_data_since = ?, evaluation_count = evaluation_count + ?,
-		       claimed_by = NULL, claimed_until = NULL
-		 WHERE monitor_id = ? AND status = ?
+		       triggered_at = ?, pending_json = ?,
+		       no_data_since = ?, evaluation_count = evaluation_count + 1,
+		       claimed_by = IF(?, claimed_by, NULL), claimed_until = IF(?, claimed_until, NULL)
+		 WHERE monitor_id = ? AND status = ? AND claimed_by = ? AND claimed_until > UTC_TIMESTAMP()
 	`
-	incr := 0
-	if args.IncrementEvalCount {
-		incr = 1
-	}
 	return dbutil.ExecMatched(ctx, r.db, "evaluator.UpdateState", q,
 		args.NewStatus, args.CurrentValue, args.LastEvaluatedAt, args.NextEvaluationAt,
-		args.TriggeredAt, args.LastNotifiedAt, args.NoDataSince, incr,
-		args.MonitorID, args.PrevStatus)
+		args.TriggeredAt, args.Pending, args.NoDataSince, args.Deliver, args.Deliver,
+		args.MonitorID, args.PrevStatus, args.ClaimID)
 }
 
 func (r *Repository) InsertEvent(ctx context.Context, e models.MonitorEventRow) error {
@@ -105,8 +103,23 @@ func (r *Repository) InsertEvent(ctx context.Context, e models.MonitorEventRow) 
 	return err
 }
 
-func (r *Repository) GetChannelsByIDs(ctx context.Context, tenantID int64, ids []int64) ([]models.ChannelRow, error) {
-	return channels.ByIDs(ctx, r.db, tenantID, ids)
+func (r *Repository) deliveryChannels(ctx context.Context, due DueMonitor, ids []int64) ([]models.ChannelRow, error) {
+	// The monitor may have been muted or reclaimed during a slow evaluation.
+	var active bool
+	err := dbutil.GetSQL(ctx, r.db, "evaluator.deliveryEnabled", &active, `SELECT EXISTS(
+ SELECT 1 FROM optikk.monitors m JOIN optikk.monitor_state s ON s.monitor_id=m.id
+ WHERE m.id=? AND m.active AND (m.muted_until IS NULL OR m.muted_until<=UTC_TIMESTAMP())
+ AND s.claimed_by=? AND s.claimed_until>UTC_TIMESTAMP())`, due.Monitor.ID, due.ClaimID)
+	if err != nil || !active {
+		return nil, err
+	}
+	return channels.ByIDs(ctx, r.db, due.Monitor.TenantID, ids)
+}
+
+func (r *Repository) finishDelivery(ctx context.Context, due DueMonitor, pending sql.NullString, delivered bool) error {
+	return dbutil.ExecMatched(ctx, r.db, "evaluator.finishDelivery", `UPDATE optikk.monitor_state
+ SET pending_json=?, last_notified_at=IF(?, UTC_TIMESTAMP(), last_notified_at), claimed_by=NULL, claimed_until=NULL
+ WHERE monitor_id=? AND claimed_by=? AND claimed_until>UTC_TIMESTAMP()`, pending, delivered, due.Monitor.ID, due.ClaimID)
 }
 
 func (r *Repository) MarkChannelDelivered(ctx context.Context, id int64, at time.Time, deliveryErr error) error {

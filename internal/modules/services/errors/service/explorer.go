@@ -12,7 +12,7 @@ import (
 const (
 	defaultGroupsLimit = 25
 	maxGroupsLimit     = 200
-	// An issue counts as "new" when its first occurrence in the range is
+	// An issue counts as "new" when its first retained occurrence is
 	// within this window — the KPI strip's "first seen < 24h".
 	newIssueWindow = 24 * time.Hour
 )
@@ -70,7 +70,7 @@ func (s *Service) QueryErrorFacets(ctx context.Context, req models.FacetsRequest
 }
 
 func (s *Service) QueryErrorOverview(ctx context.Context, req models.OverviewRequest) (models.OverviewResponse, error) {
-	newSinceMs := time.Now().Add(-newIssueWindow).UnixMilli()
+	newSinceMs := req.EndMs - newIssueWindow.Milliseconds()
 	summary, err := s.repo.ExplorerSummaryRow(ctx, req, newSinceMs)
 	if err != nil {
 		return models.OverviewResponse{}, err
@@ -102,7 +102,7 @@ func toErrorGroup(row models.RawErrorGroupRow) models.ErrorGroup {
 		ServiceName:       row.ServiceName,
 		OperationName:     row.OperationName,
 		StatusMessage:     row.StatusMessage,
-		HTTPStatusCode:    row.HTTPStatusCode,
+		HTTPStatus:        row.HTTPStatusCode,
 		ErrorCount:        int64(row.ErrorCount),
 		LastOccurrenceMs:  row.LastOccurrence.UnixMilli(),
 		FirstOccurrenceMs: row.FirstOccurrence.UnixMilli(),

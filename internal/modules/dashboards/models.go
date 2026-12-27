@@ -45,7 +45,7 @@ type Owner struct {
 
 type PageCursor struct {
 	IsFavorite bool      `json:"isFavorite"`
-	SortAt     time.Time `json:"sortAt"`
+	Timestamp  time.Time `json:"ts"`
 	ID         int64     `json:"id"`
 }
 
@@ -64,7 +64,7 @@ type DashboardPageResponse struct {
 }
 
 type DashboardPageListResponse struct {
-	Items    []DashboardPageResponse `json:"items"`
+	Results  []DashboardPageResponse `json:"results"`
 	Total    int                     `json:"total"`
 	PageInfo contracts.PageInfo      `json:"pageInfo"`
 }

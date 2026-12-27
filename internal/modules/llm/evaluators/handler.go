@@ -23,7 +23,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondServiceError(w, r, err, "Failed to list evaluators")
 		return
 	}
-	httputil.RespondOK(w, contracts.ItemsResponse[Evaluator]{Items: res})
+	httputil.RespondOK(w, r, contracts.ItemsResponse[Evaluator]{Items: res})
 }
 
 func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
@@ -37,7 +37,7 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondServiceError(w, r, err, "Failed to create evaluator")
 		return
 	}
-	httputil.RespondOK(w, res)
+	httputil.RespondOK(w, r, res)
 }
 
 func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
@@ -54,7 +54,7 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondServiceError(w, r, err, "Failed to update evaluator")
 		return
 	}
-	httputil.RespondOK(w, res)
+	httputil.RespondOK(w, r, res)
 }
 
 func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
@@ -66,5 +66,5 @@ func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondServiceError(w, r, err, "Failed to delete evaluator")
 		return
 	}
-	httputil.RespondOK(w, contracts.DeletedResponse[int64]{Deleted: id})
+	httputil.RespondOK(w, r, contracts.DeletedResponse[int64]{Deleted: id})
 }

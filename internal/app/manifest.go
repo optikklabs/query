@@ -54,7 +54,7 @@ func configuredModules(infraDeps *Infra) []Module {
 		metrics_explorer.NewModule(ch),
 		ingestion.NewModule(ch, infraDeps.Config.Billing),
 		llm_overview.NewModule(ch),
-		llm_scores.NewModule(ch),
+		llm_scores.NewModule(ch, llm_scores.NewHTTPScoreWriter(infraDeps.Config.Ingestion.InternalURL, infraDeps.Config.Ingestion.InternalToken)),
 		llm_sessions.NewModule(ch),
 		llm_users.NewModule(ch),
 		llm_prompts.NewModule(infraDeps.DB),

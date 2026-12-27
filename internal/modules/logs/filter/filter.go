@@ -14,8 +14,8 @@ type AttrFilter = filterutil.AttrFilter
 
 type Filters struct {
 	TenantID int64 `json:"-"`
-	StartMs  int64 `json:"-"`
-	EndMs    int64 `json:"-"`
+	StartMs  int64 `json:"startMs"`
+	EndMs    int64 `json:"endMs"`
 
 	Services     []string `json:"services,omitempty"`
 	Hosts        []string `json:"hosts,omitempty"`
@@ -45,17 +45,12 @@ func (f *Filters) Validate() error {
 // RangeRequest is the JSON body the log explorer endpoints share: a time range
 // plus the filter set.
 type RangeRequest struct {
-	StartTime int64 `json:"startTime"`
-	EndTime   int64 `json:"endTime"`
-
 	Filters
 }
 
-// BindTenant scopes the filters to the tenant and the requested range.
+// BindTenant scopes the filters to the tenant and validates the requested range.
 func (r *RangeRequest) BindTenant(tenantID int64) error {
 	r.TenantID = tenantID
-	r.StartMs = r.StartTime
-	r.EndMs = r.EndTime
 	return r.Validate()
 }
 

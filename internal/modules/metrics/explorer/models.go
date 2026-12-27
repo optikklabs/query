@@ -10,11 +10,6 @@ type TagValueResult struct {
 	Count    uint64 `json:"count"`
 }
 
-type TimeseriesPoint struct {
-	TimestampMs int64
-	Value       float64
-}
-
 type MetricNameEntry struct {
 	Name        string `json:"name"`
 	Type        string `json:"type"`
@@ -24,17 +19,9 @@ type MetricNameEntry struct {
 	IsMonotonic bool   `json:"isMonotonic"`
 }
 
-type MetricNamesResponse struct {
-	Metrics []MetricNameEntry `json:"metrics"`
-}
-
 type TagEntry struct {
 	Key    string   `json:"key"`
 	Values []string `json:"values"`
-}
-
-type TagsResponse struct {
-	Tags []TagEntry `json:"tags"`
 }
 
 type Filter struct {
@@ -74,10 +61,10 @@ type MetricQuery struct {
 }
 
 type QueryRequest struct {
-	StartTime int64         `json:"startTime"`
-	EndTime   int64         `json:"endTime"`
-	Step      string        `json:"step"`
-	Queries   []MetricQuery `json:"queries"`
+	StartMs int64         `json:"startMs"`
+	EndMs   int64         `json:"endMs"`
+	Step    string        `json:"step"`
+	Queries []MetricQuery `json:"queries"`
 }
 
 type Series struct {
@@ -86,8 +73,10 @@ type Series struct {
 }
 
 type QueryResult struct {
-	Timestamps []int64  `json:"timestamps"`
-	Series     []Series `json:"series"`
+	StartMs      int64    `json:"startMs"`
+	EndMs        int64    `json:"endMs"`
+	TimestampsMs []int64  `json:"timestampsMs"`
+	Series       []Series `json:"series"`
 }
 
 type QueryResponse struct {

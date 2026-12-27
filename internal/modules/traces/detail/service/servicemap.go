@@ -98,7 +98,7 @@ func groupErrors(rows []repository.TraceSpanRow) []models.TraceErrorGroup {
 			OperationName:    r.OperationName,
 			ExceptionMessage: r.ExceptionMessage,
 			StatusMessage:    r.StatusMessage,
-			StartTimeMs:      r.Timestamp.UnixMilli(),
+			StartMs:          r.Timestamp.UnixMilli(),
 			DurationMs:       r.DurationMs(),
 		})
 	}

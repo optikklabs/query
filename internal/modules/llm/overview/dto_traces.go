@@ -7,8 +7,8 @@ import (
 )
 
 type TracesQueryRequest struct {
-	StartTime     int64    `json:"startTime"`
-	EndTime       int64    `json:"endTime"`
+	StartMs       int64    `json:"startMs"`
+	EndMs         int64    `json:"endMs"`
 	Limit         int      `json:"limit"`
 	Cursor        string   `json:"cursor"`
 	Services      []string `json:"services"`
@@ -41,7 +41,7 @@ type LLMTrace struct {
 	PromptPreview string       `json:"promptPreview"`
 	InputTokens   uint64       `json:"inputTokens"`
 	OutputTokens  uint64       `json:"outputTokens"`
-	Cost          float64      `json:"cost"`
+	Cost          *float64     `json:"cost"`
 	Scores        []TraceScore `json:"scores"`
 }
 
@@ -64,7 +64,7 @@ type llmTraceRow struct {
 	PromptPreview string    `ch:"prompt_preview"`
 	InputTokens   uint64    `ch:"input_tokens"`
 	OutputTokens  uint64    `ch:"output_tokens"`
-	Cost          float64   `ch:"cost"`
+	Cost          *float64  `ch:"cost"`
 }
 
 type TraceScore struct {
@@ -87,8 +87,8 @@ type traceScoreRow struct {
 }
 
 type traceCursor struct {
-	StartNs uint64 `json:"s"`
-	SpanID  string `json:"i"`
+	Timestamp time.Time `json:"ts"`
+	SpanID    string    `json:"i"`
 }
 
 type TraceDetailResponse struct {
@@ -106,29 +106,29 @@ type TraceDetailResponse struct {
 	Output       string       `json:"output"`
 	InputTokens  uint64       `json:"inputTokens"`
 	OutputTokens uint64       `json:"outputTokens"`
-	Cost         float64      `json:"cost"`
+	Cost         *float64     `json:"cost"`
 	Spans        []LLMSpan    `json:"spans"`
 	Scores       []TraceScore `json:"scores"`
 }
 
 type LLMSpan struct {
-	SpanID        string  `json:"spanId"`
-	ParentSpanID  string  `json:"parentSpanId"`
-	Name          string  `json:"name"`
-	Service       string  `json:"service"`
-	Operation     string  `json:"operation"`
-	Kind          string  `json:"kind"`
-	Vendor        string  `json:"vendor"`
-	Model         string  `json:"model"`
-	ResponseModel string  `json:"responseModel,omitempty"`
-	StartMs       int64   `json:"startMs"`
-	DurationMs    float64 `json:"durationMs"`
-	HasError      bool    `json:"hasError"`
-	InputTokens   uint64  `json:"inputTokens"`
-	OutputTokens  uint64  `json:"outputTokens"`
-	Cost          float64 `json:"cost"`
-	Prompt        string  `json:"prompt,omitempty"`
-	Completion    string  `json:"completion,omitempty"`
+	SpanID        string   `json:"spanId"`
+	ParentSpanID  string   `json:"parentSpanId"`
+	Name          string   `json:"name"`
+	Service       string   `json:"service"`
+	Operation     string   `json:"operation"`
+	SpanKind      string   `json:"spanKind"`
+	Vendor        string   `json:"vendor"`
+	Model         string   `json:"model"`
+	ResponseModel string   `json:"responseModel,omitempty"`
+	StartMs       int64    `json:"startMs"`
+	DurationMs    float64  `json:"durationMs"`
+	HasError      bool     `json:"hasError"`
+	InputTokens   uint64   `json:"inputTokens"`
+	OutputTokens  uint64   `json:"outputTokens"`
+	Cost          *float64 `json:"cost"`
+	Prompt        string   `json:"prompt,omitempty"`
+	Completion    string   `json:"completion,omitempty"`
 	// True when the text was truncated server-side; fetch the full
 	// content via GET /llm/traces/{traceId}/spans/{spanId}/io.
 	PromptTruncated     bool `json:"promptTruncated,omitempty"`

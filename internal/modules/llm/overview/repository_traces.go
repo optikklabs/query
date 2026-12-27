@@ -2,7 +2,7 @@ package overview
 
 import (
 	"context"
-	"time"
+	"math"
 
 	"github.com/ClickHouse/clickhouse-go/v2"
 
@@ -24,7 +24,7 @@ func (r *Repository) QueryTraces(ctx context.Context, tenantID int64, req Traces
 	for i, row := range roots {
 		traceIDs[i] = row.TraceID
 	}
-	aggs, err := r.traceAggregates(ctx, tenantID, req.StartTime, req.EndTime, traceIDs)
+	aggs, err := r.traceAggregates(ctx, tenantID, req.StartMs, req.EndMs, traceIDs)
 	if err != nil {
 		return nil, err
 	}
@@ -97,7 +97,7 @@ func (r *Repository) traceAggregates(ctx context.Context, tenantID, startMs, end
 		       countIf(gen_ai_operation = 'chat' AND gen_ai_request_model != '') AS llm_calls,
 		       countIf(has_error) AS llm_errors,
 		       argMinIf(prompt_preview, (timestamp, span_id), prompt_preview != '') AS prompt_preview,
-		       sum(` + pricing.SpanCostSQL + `) AS cost` + llmSpansPrewhere + `
+		       ` + pricing.SpanCostSQL + ` AS cost` + llmSpansPrewhere + `
 		WHERE trace_id IN @traceIDs
 		GROUP BY trace_id`
 	args := append(chargs.RangeArgs(tenantID, startMs, endMs), pricing.Args()...)
@@ -113,7 +113,7 @@ func appendCursorFilter(where string, args []any, cur *traceCursor) (string, []a
 	}
 	where += ` AND (timestamp, span_id) < (@curStart, @curSpanID)`
 	args = append(args,
-		chargs.Nanos("curStart", time.Unix(0, int64(cur.StartNs)).UTC()),
+		chargs.Nanos("curStart", cur.Timestamp),
 		clickhouse.Named("curSpanID", cur.SpanID),
 	)
 	return where, args
@@ -123,7 +123,7 @@ func appendCursorFilter(where string, args []any, cur *traceCursor) (string, []a
 // root span (rootWhere). A trace is an error when its root or any LLM span
 // failed.
 func buildTraceFilters(tenantID int64, req TracesQueryRequest) (llmWhere, rootWhere string, args []any) {
-	args = chargs.RangeArgs(tenantID, req.StartTime, req.EndTime)
+	args = chargs.RangeArgs(tenantID, req.StartMs, req.EndMs)
 	args = filterutil.AppendIn(&llmWhere, args,
 		filterutil.InClause{Column: "service", Bind: "services", Values: req.Services},
 		filterutil.InClause{Column: "gen_ai_system", Bind: "vendors", Values: req.Vendors},
@@ -137,7 +137,7 @@ func buildTraceFilters(tenantID int64, req TracesQueryRequest) (llmWhere, rootWh
 	}
 	if req.MinDurationMs > 0 {
 		rootWhere += ` AND duration_nano >= @minDurationNs`
-		args = append(args, clickhouse.Named("minDurationNs", uint64(req.MinDurationMs*1e6)))
+		args = append(args, clickhouse.Named("minDurationNs", uint64(math.Round(req.MinDurationMs*1e6))))
 	}
 	return llmWhere, rootWhere, args
 }

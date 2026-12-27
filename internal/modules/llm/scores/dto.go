@@ -17,10 +17,6 @@ type ScoreSummary struct {
 	Mean     float64 `json:"mean"`
 }
 
-type ScoreSummaryResponse struct {
-	Summaries []ScoreSummary `json:"summaries"`
-}
-
 type summaryRow struct {
 	Name     string  `ch:"name"`
 	DataType string  `ch:"data_type"`

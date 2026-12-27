@@ -25,7 +25,7 @@ func (r *Repository) TopUsers(ctx context.Context, tenantID, startMs, endMs int6
 		       arrayElement(topK(1)(service), 1) AS top_service,
 		       uniqExact(trace_id) AS traces,
 		       sum(gen_ai_input_tokens + gen_ai_output_tokens) AS tokens,
-		       sum(` + pricing.SpanCostSQL + `) AS cost,
+		       ` + pricing.SpanCostSQL + ` AS cost,
 		       max(timestamp) AS last_seen
 		FROM optikk.llm_spans
 		PREWHERE tenant_id = @tenantID AND timestamp >= @start AND timestamp < @end
@@ -44,7 +44,7 @@ func (r *Repository) Overview(ctx context.Context, tenantID, startMs, endMs int6
 	query := `
 		SELECT uniqExact(llm_user_id) AS active_users,
 		       uniqExact(trace_id)     AS traces,
-		       sum(` + pricing.SpanCostSQL + `) AS cost
+		       ` + pricing.SpanCostSQL + ` AS cost
 		FROM optikk.llm_spans
 		PREWHERE tenant_id = @tenantID AND timestamp >= @start AND timestamp < @end
 		WHERE llm_user_id != ''`

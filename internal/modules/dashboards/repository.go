@@ -99,7 +99,7 @@ func (r *Repository) ListPages(ctx context.Context, tenantID int64, q ListPagesQ
 	listWhere := whereSQL
 	listArgs := slices.Clip(args)
 	if cur != nil {
-		sortAt := cur.SortAt.UTC()
+		sortAt := cur.Timestamp.UTC()
 		listWhere += " AND (p.is_favorite < ? OR (p.is_favorite = ? AND (COALESCE(p.updated_at, p.created_at) < ? OR (COALESCE(p.updated_at, p.created_at) = ? AND p.id < ?))))"
 		listArgs = append(listArgs, cur.IsFavorite, cur.IsFavorite, sortAt, sortAt, cur.ID)
 	}
@@ -160,13 +160,6 @@ func (r *Repository) GetWidgetByID(ctx context.Context, id, pageID, tenantID int
 	return row, err
 }
 
-func (r *Repository) CountWidgets(ctx context.Context, pageID, tenantID int64) (int, error) {
-	var n int
-	err := dbutil.GetSQL(ctx, r.db, "dashboards.CountWidgets", &n,
-		`SELECT COUNT(*) FROM optikk.dashboards WHERE page_id = ? AND tenant_id = ?`, pageID, tenantID)
-	return n, err
-}
-
 const insertWidget = `
 INSERT INTO optikk.dashboards
   (page_id, tenant_id, spec_json, position, created_at)
@@ -175,12 +168,31 @@ VALUES
 `
 
 func (r *Repository) CreateWidget(ctx context.Context, row widgetInsertArgs) (int64, error) {
-	res, err := dbutil.ExecSQL(ctx, r.db, "dashboards.CreateWidget", insertWidget,
+	tx, err := r.db.BeginTxx(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	var n int
+	if err := tx.GetContext(ctx, &n, "SELECT id FROM optikk.dashboard_pages WHERE id = ? AND tenant_id = ? FOR UPDATE", row.PageID, row.TenantID); err != nil {
+		return 0, err
+	}
+	if err := tx.GetContext(ctx, &n, "SELECT COUNT(*) FROM optikk.dashboards WHERE page_id = ? AND tenant_id = ?", row.PageID, row.TenantID); err != nil {
+		return 0, err
+	}
+	if n >= maxWidgetsPerPage {
+		return 0, invalid("page already has the maximum of %d widgets", maxWidgetsPerPage)
+	}
+	res, err := tx.ExecContext(ctx, insertWidget,
 		row.PageID, row.TenantID, row.SpecJSON, row.Position, time.Now().UTC())
 	if err != nil {
 		return 0, err
 	}
-	return res.LastInsertId()
+	id, err := res.LastInsertId()
+	if err != nil {
+		return 0, err
+	}
+	return id, tx.Commit()
 }
 
 const updateWidget = `
@@ -199,11 +211,4 @@ func (r *Repository) DeleteWidget(ctx context.Context, id, pageID, tenantID int6
 	return dbutil.ExecMatched(ctx, r.db, "dashboards.DeleteWidget",
 		`DELETE FROM optikk.dashboards WHERE id = ? AND page_id = ? AND tenant_id = ?`,
 		id, pageID, tenantID)
-}
-
-func (r *Repository) PageExists(ctx context.Context, pageID, tenantID int64) (bool, error) {
-	var n int
-	err := dbutil.GetSQL(ctx, r.db, "dashboards.PageExists", &n,
-		`SELECT COUNT(*) FROM optikk.dashboard_pages WHERE id = ? AND tenant_id = ?`, pageID, tenantID)
-	return n > 0, err
 }

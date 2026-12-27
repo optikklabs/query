@@ -33,7 +33,7 @@ func DisplayGrainSQL(windowMs int64) string {
 }
 
 func RollupTableForGrain(grainSec int64) string {
-	switch rollupGrainSeconds(grainSec) {
+	switch SourceGrainSeconds(grainSec) {
 	case 60:
 		return "optikk.metrics_1m_v2"
 	case 300:
@@ -68,10 +68,10 @@ func MetricsRollup(startMs, endMs int64) string {
 }
 
 func RollupGrainSeconds(windowMs int64) int64 {
-	return rollupGrainSeconds(displayGrainSeconds(windowMs))
+	return SourceGrainSeconds(displayGrainSeconds(windowMs))
 }
 
-func rollupGrainSeconds(grainSec int64) int64 {
+func SourceGrainSeconds(grainSec int64) int64 {
 	switch {
 	case grainSec < 300:
 		return 60
@@ -167,13 +167,4 @@ func FillGapsKeyed[R, P any](
 		series[i] = points
 	}
 	return keys, buckets, series
-}
-
-func ZeroFillGaps(values []*float64) {
-	zero := 0.0
-	for i, v := range values {
-		if v == nil {
-			values[i] = &zero
-		}
-	}
 }

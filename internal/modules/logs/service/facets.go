@@ -13,7 +13,7 @@ func (s *Service) Facets(ctx context.Context, f filter.Filters) (models.Facets, 
 		return models.Facets{}, err
 	}
 	fc := models.Facets{
-		Severity:    models.SeverityLabels,
+		Severity:    []string{},
 		Service:     []models.FacetValue{},
 		Host:        []models.FacetValue{},
 		Pod:         []models.FacetValue{},
@@ -22,6 +22,8 @@ func (s *Service) Facets(ctx context.Context, f filter.Filters) (models.Facets, 
 	for _, r := range rows {
 		fv := models.FacetValue{Value: r.Value, Count: r.Count}
 		switch r.Dim {
+		case "severity":
+			fc.Severity = append(fc.Severity, r.Value)
 		case "service":
 			fc.Service = append(fc.Service, fv)
 		case "host":
@@ -33,12 +35,4 @@ func (s *Service) Facets(ctx context.Context, f filter.Filters) (models.Facets, 
 		}
 	}
 	return fc, nil
-}
-
-func (s *Service) FacetsResponse(ctx context.Context, f filter.Filters) (models.FacetsResponse, error) {
-	fc, err := s.Facets(ctx, f)
-	if err != nil {
-		return models.FacetsResponse{}, err
-	}
-	return models.FacetsResponse{Facets: fc}, nil
 }

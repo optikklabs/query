@@ -14,8 +14,8 @@ func NewHandler(service *Service) *Handler {
 	return &Handler{Service: service}
 }
 
-func (h *Handler) IngestionEndpoints(w http.ResponseWriter, _ *http.Request) {
-	httputil.RespondOK(w, h.Service.IngestionEndpoints())
+func (h *Handler) IngestionEndpoints(w http.ResponseWriter, r *http.Request) {
+	httputil.RespondOK(w, r, h.Service.IngestionEndpoints())
 }
 
 func (h *Handler) RotateAPIKey(w http.ResponseWriter, r *http.Request) {
@@ -24,7 +24,7 @@ func (h *Handler) RotateAPIKey(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondServiceError(w, r, err, "Unable to rotate api key")
 		return
 	}
-	httputil.RespondOK(w, resp)
+	httputil.RespondOK(w, r, resp)
 }
 
 func (h *Handler) RevokeAPIKey(w http.ResponseWriter, r *http.Request) {
@@ -33,7 +33,7 @@ func (h *Handler) RevokeAPIKey(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondServiceError(w, r, err, "Unable to revoke api key")
 		return
 	}
-	httputil.RespondOK(w, resp)
+	httputil.RespondOK(w, r, resp)
 }
 
 func (h *Handler) DeactivateTenant(w http.ResponseWriter, r *http.Request) {
@@ -42,5 +42,5 @@ func (h *Handler) DeactivateTenant(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondServiceError(w, r, err, "Unable to deactivate tenant")
 		return
 	}
-	httputil.RespondOK(w, resp)
+	httputil.RespondOK(w, r, resp)
 }

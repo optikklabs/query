@@ -22,24 +22,10 @@ type FacetsRequest struct {
 	filter.RangeRequest
 }
 
-type FacetsResponse struct {
-	Facets Facets `json:"facets"`
-}
-
 type TrendsRequest struct {
 	filter.RangeRequest
 }
 
-type SummaryResponse struct {
-	Summary Summary `json:"summary"`
-}
-
-type TrendResponse struct {
-	Trend []TrendBucket `json:"trend"`
-}
-
 type SuggestRequest = filterutil.SuggestRequest
-
-type SuggestResponse = filterutil.SuggestResponse
 
 type Suggestion = filterutil.Suggestion

@@ -41,6 +41,7 @@
     "GET /api/v1/infrastructure/pods/{pod}/overview",
     "GET /api/v1/infrastructure/pods/{pod}/series",
     "GET /api/v1/ingestion/overview",
+    "GET /api/v1/ingestion/verify",
     "GET /api/v1/llm/datasets",
     "GET /api/v1/llm/datasets/{id}",
     "GET /api/v1/llm/evaluators",

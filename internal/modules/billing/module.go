@@ -45,7 +45,7 @@ func (m *Module) Stop() error {
 	select {
 	case <-m.stopped:
 	case <-time.After(15 * time.Second):
-		slog.Warn("billing.trial-sweeper: shutdown timed out")
+		slog.WarnContext(context.Background(), "billing.trial-sweeper: shutdown timed out")
 	}
 	return nil
 }

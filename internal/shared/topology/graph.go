@@ -41,9 +41,9 @@ func buildNodes(rows []NodeAgg) []ServiceNode {
 			RequestCount: r.RequestCount,
 			ErrorCount:   r.ErrorCount,
 			ErrorRate:    errRate,
-			P50LatencyMs: r.P50Ms,
-			P95LatencyMs: r.P95Ms,
-			P99LatencyMs: new(r.P99Ms),
+			P50Ms:        r.P50Ms,
+			P95Ms:        r.P95Ms,
+			P99Ms:        new(r.P99Ms),
 			Health:       classifyHealth(errRate),
 		})
 	}
@@ -55,13 +55,13 @@ func buildEdges(rows []EdgeAgg) []ServiceEdge {
 	for _, r := range rows {
 		errRate := metrics.Percentage(r.ErrorCount, r.CallCount)
 		out = append(out, ServiceEdge{
-			Source:       r.Source,
-			Target:       r.Target,
-			CallCount:    r.CallCount,
-			ErrorCount:   r.ErrorCount,
-			ErrorRate:    errRate,
-			P50LatencyMs: r.P50Ms,
-			P95LatencyMs: r.P95Ms,
+			Source:     r.Source,
+			Target:     r.Target,
+			CallCount:  r.CallCount,
+			ErrorCount: r.ErrorCount,
+			ErrorRate:  errRate,
+			P50Ms:      r.P50Ms,
+			P95Ms:      r.P95Ms,
 		})
 	}
 	return out
@@ -100,9 +100,9 @@ func addMissingEdgeNodes(nodes []ServiceNode, edges []ServiceEdge) []ServiceNode
 			n, prev := &nodes[idx], nodes[idx].RequestCount
 			n.RequestCount, n.ErrorCount = prev+e.CallCount, n.ErrorCount+e.ErrorCount
 			if n.RequestCount > 0 {
-				n.P50LatencyMs = (n.P50LatencyMs*float64(prev) + e.P50LatencyMs*float64(e.CallCount)) / float64(n.RequestCount)
+				n.P50Ms = (n.P50Ms*float64(prev) + e.P50Ms*float64(e.CallCount)) / float64(n.RequestCount)
 			}
-			n.P95LatencyMs = max(n.P95LatencyMs, e.P95LatencyMs)
+			n.P95Ms = max(n.P95Ms, e.P95Ms)
 			n.ErrorRate = metrics.Percentage(n.ErrorCount, n.RequestCount)
 			n.Health = classifyHealth(n.ErrorRate)
 		}

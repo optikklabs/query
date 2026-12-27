@@ -20,14 +20,16 @@ type DimRow struct {
 func buildFacetQuery(source string) string {
 	return `SELECT
 			multiIf(
-				grouping(service) = 0, 'service',
+				grouping(severity_text) = 0, 'severity',
+ grouping(service) = 0, 'service',
 				grouping(host) = 0, 'host',
 				grouping(pod) = 0, 'pod',
 				grouping(environment) = 0, 'environment',
 				''
 			) AS dim,
 			multiIf(
-				grouping(service) = 0, service,
+				grouping(severity_text) = 0, severity_text,
+ grouping(service) = 0, service,
 				grouping(host) = 0, host,
 				grouping(pod) = 0, pod,
 				grouping(environment) = 0, environment,
@@ -36,7 +38,7 @@ func buildFacetQuery(source string) string {
 			sum(log_count) AS cnt
 		FROM ` + source + `
 		GROUP BY GROUPING SETS (
-			(service),
+			(severity_text), (service),
 			(host),
 			(pod),
 			(environment)
@@ -47,7 +49,7 @@ func buildFacetQuery(source string) string {
 }
 
 func (r *Repository) Facets(ctx context.Context, f filter.Filters) ([]DimRow, error) {
-	const columns = "service, host, pod, environment"
+	const columns = "severity_text, service, host, pod, environment"
 	source, args := aggregateSource(f, columns, columns, columns)
 	args = append(args, clickhouse.Named("facetLimit", uint64(facetTopN)))
 	query := buildFacetQuery(source)

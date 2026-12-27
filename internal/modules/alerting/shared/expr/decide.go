@@ -89,3 +89,13 @@ func breaches(comparator string, value, threshold float64) bool {
 		return value == threshold
 	}
 }
+
+func Threshold(c models.Conditions, d Decision) float64 {
+	if d.IsRecovery {
+		return *cmp.Or(c.RecoveryThreshold, c.WarnThreshold, c.AlertThreshold, new(float64))
+	}
+	if d.NewStatus == models.StatusWarn && c.WarnThreshold != nil {
+		return *c.WarnThreshold
+	}
+	return *cmp.Or(c.AlertThreshold, new(float64))
+}

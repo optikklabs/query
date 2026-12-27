@@ -105,7 +105,3 @@ type TenantRecord struct {
 	TrialEndsAt   *time.Time `db:"trial_ends_at"`
 	CreatedAt     time.Time  `db:"created_at"`
 }
-
-type MessageResponse struct {
-	Message string `json:"message"`
-}

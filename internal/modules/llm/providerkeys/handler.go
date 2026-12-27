@@ -19,7 +19,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondServiceError(w, r, err, "Failed to list provider keys")
 		return
 	}
-	httputil.RespondOK(w, contracts.ItemsResponse[ProviderKey]{Items: res})
+	httputil.RespondOK(w, r, contracts.ItemsResponse[ProviderKey]{Items: res})
 }
 
 func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
@@ -33,7 +33,7 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondServiceError(w, r, err, "Failed to create provider key")
 		return
 	}
-	httputil.RespondOK(w, res)
+	httputil.RespondOK(w, r, res)
 }
 
 func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
@@ -45,5 +45,5 @@ func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondServiceError(w, r, err, "Failed to delete provider key")
 		return
 	}
-	httputil.RespondOK(w, contracts.DeletedResponse[int64]{Deleted: id})
+	httputil.RespondOK(w, r, contracts.DeletedResponse[int64]{Deleted: id})
 }

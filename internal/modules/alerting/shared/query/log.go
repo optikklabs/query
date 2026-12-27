@@ -79,7 +79,7 @@ func (b *LogBackend) Series(ctx context.Context, m models.MonitorRow, windowMs i
 	}
 	out := make([]Point, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, Point{BucketMs: r.Bucket.UnixMilli(), Value: float64(r.Value)})
+		out = append(out, Point{TimeBucketMs: r.Bucket.UnixMilli(), Value: float64(r.Value)})
 	}
 	return out, nil
 }

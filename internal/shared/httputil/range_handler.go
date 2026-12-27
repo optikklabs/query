@@ -8,6 +8,7 @@ import (
 	"golang.org/x/sync/errgroup"
 
 	"github.com/optikklabs/query/internal/shared/errorcode"
+	"github.com/optikklabs/query/internal/shared/filterutil"
 )
 
 // RangeQuery runs one tenant-scoped query over a time window.
@@ -16,7 +17,11 @@ type RangeQuery func(ctx context.Context, tenantID, startMs, endMs int64) (any, 
 // HandleRangeQuery parses the required time range, runs query and writes
 // the result, mapping service errors to their HTTP status.
 func HandleRangeQuery(w http.ResponseWriter, r *http.Request, errMessage string, query RangeQuery) {
-	startMs, endMs, ok := ParseRequiredRange(w, r)
+	HandleBoundedRange(w, r, filterutil.MaxTimeRangeMs, errMessage, query)
+}
+
+func HandleBoundedRange(w http.ResponseWriter, r *http.Request, maxMs int64, errMessage string, query RangeQuery) {
+	startMs, endMs, ok := requireRange(w, r, maxMs)
 	if !ok {
 		return
 	}
@@ -29,7 +34,7 @@ func runRangeQuery(w http.ResponseWriter, r *http.Request, startMs, endMs int64,
 		RespondServiceError(w, r, err, errMessage)
 		return
 	}
-	RespondOK(w, resp)
+	RespondOK(w, r, resp)
 }
 
 // HandleComparableRangeQuery is HandleRangeQuery that, when the request asks
@@ -69,5 +74,5 @@ func HandleComparableRangeQuery(w http.ResponseWriter, r *http.Request, errMessa
 		RespondServiceError(w, r, err, errMessage)
 		return
 	}
-	RespondOKWithComparison(w, primary, comparison)
+	RespondOKWithComparison(w, r, primary, comparison)
 }

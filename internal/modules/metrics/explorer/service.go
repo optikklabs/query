@@ -5,11 +5,12 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"time"
 
 	"golang.org/x/sync/errgroup"
 
-	"github.com/optikklabs/query/internal/modules/metrics/filter"
 	"github.com/optikklabs/query/internal/shared/errorcode"
+	"github.com/optikklabs/query/internal/shared/metricquery"
 )
 
 type Service struct {
@@ -27,7 +28,7 @@ func (s *Service) ListMetricNames(ctx context.Context, tenantID, startMs, endMs 
 	}
 	out := make([]MetricNameEntry, len(rows))
 	for i, row := range rows {
-		metricType := normalizeMetricType(row.MetricType)
+		metricType := metricquery.NormalizeType(row.MetricType)
 		if metricType == "" {
 			return nil, fmt.Errorf("unsupported metric type %q", row.MetricType)
 		}
@@ -44,12 +45,12 @@ func (s *Service) ListMetricNames(ctx context.Context, tenantID, startMs, endMs 
 }
 
 func (s *Service) ListTagValues(ctx context.Context, tenantID, startMs, endMs int64, metricName, tagKey string) ([]TagValueResult, error) {
-	if !filter.ValidKey(tagKey) {
+	if !metricquery.ValidKey(tagKey) {
 		return nil, errorcode.ValidationError{Msg: fmt.Sprintf("invalid tag key %q", tagKey)}
 	}
 	var rows []tagValueDTO
 	var err error
-	if canonical := filter.Canonical(tagKey); canonical != "" {
+	if canonical := metricquery.Canonical(tagKey); canonical != "" {
 		rows, err = s.repo.ListResourceTagValues(ctx, tenantID, startMs, endMs, metricName, canonical)
 	} else {
 		rows, err = s.repo.ListAttributeTagValues(ctx, tenantID, startMs, endMs, metricName, tagKey)
@@ -70,7 +71,7 @@ var staticResourceKeys = []string{
 }
 
 func (s *Service) ListTags(ctx context.Context, tenantID, startMs, endMs int64, metricName, tagKey string) ([]TagEntry, error) {
-	kinds, err := s.repo.ResolveMetricKinds(ctx, tenantID, startMs, endMs, []string{metricName})
+	kinds, err := metricquery.ResolveMetricKinds(ctx, s.repo.db, tenantID, startMs, endMs, []string{metricName})
 	if err != nil {
 		return nil, fmt.Errorf("resolve metric metadata: %w", err)
 	}
@@ -114,10 +115,9 @@ func (s *Service) ListTags(ctx context.Context, tenantID, startMs, endMs int64, 
 }
 
 type preparedQuery struct {
-	request    MetricQuery
-	filter     filter.Filters
-	metricType string
-	result     QueryResult
+	request MetricQuery
+	filter  metricquery.Filters
+	result  QueryResult
 }
 
 func (s *Service) Query(ctx context.Context, tenantID int64, req QueryRequest) (*QueryResponse, error) {
@@ -139,7 +139,7 @@ func prepareQueries(tenantID int64, req QueryRequest) ([]preparedQuery, []string
 	metricNames := make([]string, 0, len(req.Queries))
 	seenMetrics := make(map[string]struct{}, len(req.Queries))
 	for i, query := range req.Queries {
-		queryFilter := toFilter(tenantID, req.StartTime, req.EndTime, req.Step, query)
+		queryFilter := toFilter(tenantID, req.StartMs, req.EndMs, req.Step, query)
 		if err := queryFilter.Validate(); err != nil {
 			return nil, nil, errorcode.ValidationError{Msg: fmt.Sprintf("query %q: %v", query.ID, err)}
 		}
@@ -153,7 +153,7 @@ func prepareQueries(tenantID int64, req QueryRequest) ([]preparedQuery, []string
 }
 
 func (s *Service) resolveMetricKinds(ctx context.Context, tenantID int64, req QueryRequest, prepared []preparedQuery, metricNames []string) error {
-	kinds, err := s.repo.ResolveMetricKinds(ctx, tenantID, req.StartTime, req.EndTime, metricNames)
+	kinds, err := metricquery.ResolveMetricKinds(ctx, s.repo.db, tenantID, req.StartMs, req.EndMs, metricNames)
 	if err != nil {
 		return fmt.Errorf("resolve metric metadata: %w", err)
 	}
@@ -163,16 +163,12 @@ func (s *Service) resolveMetricKinds(ctx context.Context, tenantID int64, req Qu
 		if !found {
 			return errorcode.NotFoundError{Msg: fmt.Sprintf("query %q: metric %q not found in the selected range", query.request.ID, query.filter.MetricName)}
 		}
-		cumulative, histogram, err := resolveMetricKind(kind)
+		cumulative, histogram, err := kind.Resolve(query.filter.Aggregation)
 		if err != nil {
-			return errorcode.ValidationError{Msg: fmt.Sprintf("query %q: %v", query.request.ID, err)}
-		}
-		if err := validateAggregationForMode(query.filter.Aggregation, cumulative, histogram); err != nil {
 			return errorcode.ValidationError{Msg: fmt.Sprintf("query %q: %v", query.request.ID, err)}
 		}
 		query.filter.Cumulative = cumulative
 		query.filter.Histogram = histogram
-		query.metricType = kind.MetricType
 	}
 	return nil
 }
@@ -184,7 +180,10 @@ func (s *Service) executeQueries(ctx context.Context, prepared []preparedQuery) 
 		group.Go(func() error {
 			query := &prepared[i]
 			queryFilter := query.filter
-			rows, err := s.repo.QueryRollupSeries(groupCtx, queryFilter)
+			if err := queryFilter.PrepareWindow(time.Now()); err != nil {
+				return err
+			}
+			rows, err := metricquery.QuerySeries(groupCtx, s.repo.db, queryFilter)
 			if err != nil {
 				return fmt.Errorf("query %q: %w", query.request.ID, err)
 			}
@@ -192,15 +191,7 @@ func (s *Service) executeQueries(ctx context.Context, prepared []preparedQuery) 
 				return errorcode.ValidationError{Msg: fmt.Sprintf("query %q: insufficient samples to compute %s for cumulative metric %q", query.request.ID, queryFilter.Aggregation, queryFilter.MetricName)}
 			}
 
-			fillZero := shouldZeroFill(query.metricType, queryFilter.Aggregation, queryFilter.Cumulative && !queryFilter.Histogram)
-			points, err := applyAggregation(rows, queryFilter.Aggregation, queryFilter.StartMs, queryFilter.EndMs, queryFilter.Step, queryFilter.Cumulative, queryFilter.Histogram)
-			if err != nil {
-				return errorcode.ValidationError{Msg: fmt.Sprintf("query %q: %v", query.request.ID, err)}
-			}
-			query.result = buildGroupedColumnarResult(
-				rows, points, queryFilter.GroupBy,
-				queryFilter.StartMs, queryFilter.EndMs, queryFilter.Step, fillZero,
-			)
+			query.result = buildGroupedColumnarResult(rows, queryFilter)
 			return nil
 		})
 	}

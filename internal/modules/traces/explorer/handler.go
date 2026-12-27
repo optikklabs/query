@@ -3,6 +3,7 @@ package explorer
 import (
 	"net/http"
 
+	"github.com/optikklabs/query/internal/shared/contracts"
 	"github.com/optikklabs/query/internal/shared/httputil"
 )
 
@@ -26,7 +27,7 @@ func (h *Handler) Query(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondServiceError(w, r, err, "Failed to query traces")
 		return
 	}
-	httputil.RespondOK(w, resp)
+	httputil.RespondOK(w, r, resp)
 }
 
 func (h *Handler) QueryFacets(w http.ResponseWriter, r *http.Request) {
@@ -39,7 +40,7 @@ func (h *Handler) QueryFacets(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondServiceError(w, r, err, "Failed to query trace facets")
 		return
 	}
-	httputil.RespondOK(w, resp)
+	httputil.RespondOK(w, r, resp)
 }
 
 func (h *Handler) QueryTrend(w http.ResponseWriter, r *http.Request) {
@@ -52,7 +53,7 @@ func (h *Handler) QueryTrend(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondServiceError(w, r, err, "Failed to query trace trend")
 		return
 	}
-	httputil.RespondOK(w, resp)
+	httputil.RespondOK(w, r, contracts.ItemsResponse[TrendBucket]{Items: resp})
 }
 
 func (h *Handler) Suggest(w http.ResponseWriter, r *http.Request) {
@@ -65,5 +66,5 @@ func (h *Handler) Suggest(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondServiceError(w, r, err, "Failed to fetch suggestions")
 		return
 	}
-	httputil.RespondOK(w, resp)
+	httputil.RespondOK(w, r, resp)
 }

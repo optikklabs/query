@@ -30,7 +30,7 @@ func (h *Handler) ListPages(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondServiceError(w, r, err, "Failed to list dashboard pages")
 		return
 	}
-	httputil.RespondOK(w, res)
+	httputil.RespondOK(w, r, res)
 }
 
 func parseListPagesQuery(w http.ResponseWriter, r *http.Request) (q ListPagesQuery, ok bool) {
@@ -59,7 +59,7 @@ func (h *Handler) GetPage(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondServiceError(w, r, err, "Failed to load dashboard page")
 		return
 	}
-	httputil.RespondOK(w, res)
+	httputil.RespondOK(w, r, res)
 }
 
 func (h *Handler) CreatePage(w http.ResponseWriter, r *http.Request) {
@@ -73,7 +73,7 @@ func (h *Handler) CreatePage(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondServiceError(w, r, err, "Failed to create dashboard page")
 		return
 	}
-	httputil.RespondOK(w, res)
+	httputil.RespondOK(w, r, res)
 }
 
 func (h *Handler) UpdatePage(w http.ResponseWriter, r *http.Request) {
@@ -91,7 +91,7 @@ func (h *Handler) UpdatePage(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondServiceError(w, r, err, "Failed to update dashboard page")
 		return
 	}
-	httputil.RespondOK(w, res)
+	httputil.RespondOK(w, r, res)
 }
 
 func (h *Handler) DeletePage(w http.ResponseWriter, r *http.Request) {
@@ -104,7 +104,7 @@ func (h *Handler) DeletePage(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondServiceError(w, r, err, "Failed to delete dashboard page")
 		return
 	}
-	httputil.RespondOK(w, contracts.DeletedResponse[int64]{Deleted: id})
+	httputil.RespondOK(w, r, contracts.DeletedResponse[int64]{Deleted: id})
 }
 
 func (h *Handler) CreateWidget(w http.ResponseWriter, r *http.Request) {
@@ -122,7 +122,7 @@ func (h *Handler) CreateWidget(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondServiceError(w, r, err, "Failed to create dashboard widget")
 		return
 	}
-	httputil.RespondOK(w, res)
+	httputil.RespondOK(w, r, res)
 }
 
 func (h *Handler) UpdateWidget(w http.ResponseWriter, r *http.Request) {
@@ -144,7 +144,7 @@ func (h *Handler) UpdateWidget(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondServiceError(w, r, err, "Failed to update dashboard widget")
 		return
 	}
-	httputil.RespondOK(w, res)
+	httputil.RespondOK(w, r, res)
 }
 
 func (h *Handler) DeleteWidget(w http.ResponseWriter, r *http.Request) {
@@ -161,5 +161,5 @@ func (h *Handler) DeleteWidget(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondServiceError(w, r, err, "Failed to delete dashboard widget")
 		return
 	}
-	httputil.RespondOK(w, contracts.DeletedResponse[int64]{Deleted: widgetID})
+	httputil.RespondOK(w, r, contracts.DeletedResponse[int64]{Deleted: widgetID})
 }

@@ -4,13 +4,14 @@ import (
 	"encoding/base64"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/optikklabs/query/internal/infra/cursor"
 	"github.com/optikklabs/query/internal/shared/spanfilter"
 )
 
 func TestTraceCursorIncludesFullSortingKey(t *testing.T) {
-	want := TraceCursor{StartNs: 123, TraceID: "trace-b", SpanID: "span-c"}
+	want := TraceCursor{Timestamp: time.Unix(0, 123).UTC(), TraceID: "trace-b", SpanID: "span-c"}
 	raw := cursor.Encode(want)
 	decoded, err := cursor.Decode[TraceCursor](raw)
 	if err != nil {
@@ -59,5 +60,13 @@ func TestNoSpanMatchEmitsNoCTE(t *testing.T) {
 	}
 	if strings.Contains(where, "matched") {
 		t.Errorf("want no match filter, got: %s", where)
+	}
+}
+
+func TestMissingAggregateUsesRoot(t *testing.T) {
+	row := traceIndexRowDTO{StartTime: time.Unix(100, 0), DurationNs: 5000000, RootError: true, RootService: "api"}
+	got := mapTrace(row, traceAggRow{}, false)
+	if !got.Incomplete || !got.HasError || got.ErrorCount != 1 || got.EndMs-got.StartMs != 5 || got.DurationMs != 5 {
+		t.Fatal(got)
 	}
 }

@@ -7,8 +7,8 @@ import (
 
 type TraceSummary struct {
 	TraceID        string   `json:"traceId"`
-	StartMs        uint64   `json:"startMs"`
-	EndMs          uint64   `json:"endMs"`
+	StartMs        int64    `json:"startMs"`
+	EndMs          int64    `json:"endMs"`
 	DurationMs     float64  `json:"durationMs"`
 	RootService    string   `json:"rootService"`
 	RootOperation  string   `json:"rootOperation"`
@@ -68,21 +68,21 @@ type RelatedTrace struct {
 
 func (r RelatedTrace) MarshalJSON() ([]byte, error) {
 	return json.Marshal(struct {
-		TraceID     string  `json:"traceId"`
-		SpanID      string  `json:"spanId"`
-		Operation   string  `json:"operation"`
-		Service     string  `json:"service"`
-		DurationMs  float64 `json:"durationMs"`
-		Status      string  `json:"status"`
-		StartTimeMs int64   `json:"startTimeMs"`
+		TraceID    string  `json:"traceId"`
+		SpanID     string  `json:"spanId"`
+		Operation  string  `json:"operation"`
+		Service    string  `json:"service"`
+		DurationMs float64 `json:"durationMs"`
+		Status     string  `json:"status"`
+		StartMs    int64   `json:"startMs"`
 	}{
-		TraceID:     r.TraceID,
-		SpanID:      r.SpanID,
-		Operation:   r.OperationName,
-		Service:     r.ServiceName,
-		DurationMs:  r.DurationMs,
-		Status:      r.Status,
-		StartTimeMs: r.StartTime.UnixMilli(),
+		TraceID:    r.TraceID,
+		SpanID:     r.SpanID,
+		Operation:  r.OperationName,
+		Service:    r.ServiceName,
+		DurationMs: r.DurationMs,
+		Status:     r.Status,
+		StartMs:    r.StartTime.UnixMilli(),
 	})
 }
 
@@ -96,11 +96,11 @@ type SpanListItem struct {
 	StatusCode    string    `json:"status"         ch:"status_code_string"`
 	StatusMessage string    `json:"statusMessage"`
 	HTTPMethod    string    `json:"httpMethod"`
-	HTTPStatus    *uint16   `json:"httpStatusCode"`
+	HTTPStatus    *uint16   `json:"httpStatus"`
 	HasError      bool      `json:"hasError"      ch:"has_error"`
 	DurationMs    float64   `json:"durationMs"    ch:"duration_ms"`
 	Timestamp     time.Time `json:"-"              ch:"timestamp"`
-	StartNs       int64     `json:"startNs"       ch:"-"`
+	StartMs       int64     `json:"startMs"       ch:"-"`
 }
 
 type CriticalPathSpan struct {
@@ -118,7 +118,7 @@ type ErrorPathSpan struct {
 	ServiceName   string  `json:"service"`
 	Status        string  `json:"status"`
 	StatusMessage string  `json:"statusMessage"`
-	StartTimeMs   int64   `json:"startTimeMs"`
+	StartMs       int64   `json:"startMs"`
 	DurationMs    float64 `json:"durationMs"`
 }
 
@@ -134,6 +134,6 @@ type TraceErrorSpan struct {
 	OperationName    string  `json:"operation"`
 	ExceptionMessage string  `json:"exceptionMessage,omitempty"`
 	StatusMessage    string  `json:"statusMessage,omitempty"`
-	StartTimeMs      int64   `json:"startTimeMs"`
+	StartMs          int64   `json:"startMs"`
 	DurationMs       float64 `json:"durationMs"`
 }

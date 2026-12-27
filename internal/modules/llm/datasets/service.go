@@ -133,7 +133,7 @@ func toRunSummary(row runRow) RunSummary {
 		ItemCount:     row.ItemCount,
 		AvgScores:     rawJSON(row.AvgScoresJSON),
 		TotalCostUsd:  row.TotalCostUsd,
-		AvgLatencyMs:  row.AvgLatencyMs,
+		AvgMs:         row.AvgLatencyMs,
 		Error:         row.Error.String,
 		CreatedAtMs:   row.CreatedAt.UnixMilli(),
 		CompletedAtMs: nullable.UnixMsPtr(row.CompletedAt.Time, row.CompletedAt.Valid),

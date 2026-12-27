@@ -3,6 +3,7 @@ package users
 import (
 	"context"
 
+	"github.com/optikklabs/query/internal/shared/contracts"
 	"github.com/optikklabs/query/internal/shared/filterutil"
 )
 
@@ -32,34 +33,36 @@ func (s *Service) Overview(ctx context.Context, tenantID, startMs, endMs int64) 
 	}
 	resp := UsersOverviewResponse{ActiveUsers: ov.ActiveUsers, LowScoreUsers: lowScore}
 	if ov.ActiveUsers > 0 {
-		resp.AvgCostPerUser = ov.Cost / float64(ov.ActiveUsers)
+		if ov.Cost != nil {
+			resp.AvgCostPerUser = new(*ov.Cost / float64(ov.ActiveUsers))
+		}
 		resp.AvgTracesPerUser = float64(ov.Traces) / float64(ov.ActiveUsers)
 	}
 	return resp, nil
 }
 
-func (s *Service) Query(ctx context.Context, tenantID int64, req UsersQueryRequest) (UsersQueryResponse, error) {
-	if err := filterutil.ValidateTimeRange(req.StartTime, req.EndTime); err != nil {
-		return UsersQueryResponse{}, err
+func (s *Service) Query(ctx context.Context, tenantID int64, req UsersQueryRequest) (contracts.ItemsResponse[User], error) {
+	if err := filterutil.ValidateTimeRange(req.StartMs, req.EndMs); err != nil {
+		return contracts.ItemsResponse[User]{}, err
 	}
 	limit, err := filterutil.Limit(req.Limit, defaultQueryLimit, maxQueryLimit)
 	if err != nil {
-		return UsersQueryResponse{}, err
+		return contracts.ItemsResponse[User]{}, err
 	}
-	rows, err := s.repo.TopUsers(ctx, tenantID, req.StartTime, req.EndTime, limit)
+	rows, err := s.repo.TopUsers(ctx, tenantID, req.StartMs, req.EndMs, limit)
 	if err != nil {
-		return UsersQueryResponse{}, err
+		return contracts.ItemsResponse[User]{}, err
 	}
 	if len(rows) == 0 {
-		return UsersQueryResponse{Users: []User{}}, nil
+		return contracts.ItemsResponse[User]{Items: []User{}}, nil
 	}
 	userIDs := make([]string, len(rows))
 	for i, r := range rows {
 		userIDs[i] = r.UserID
 	}
-	meanByUser, err := s.repo.MeanScoreByUser(ctx, tenantID, req.StartTime, req.EndTime, userIDs)
+	meanByUser, err := s.repo.MeanScoreByUser(ctx, tenantID, req.StartMs, req.EndMs, userIDs)
 	if err != nil {
-		return UsersQueryResponse{}, err
+		return contracts.ItemsResponse[User]{}, err
 	}
 	users := make([]User, len(rows))
 	for i, r := range rows {
@@ -73,5 +76,5 @@ func (s *Service) Query(ctx context.Context, tenantID int64, req UsersQueryReque
 			LastSeenMs: r.LastSeen.UnixMilli(),
 		}
 	}
-	return UsersQueryResponse{Users: users}, nil
+	return contracts.ItemsResponse[User]{Items: users}, nil
 }

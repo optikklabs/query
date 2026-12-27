@@ -25,8 +25,8 @@ func NewService(repo *repository.Repository) *Service { return &Service{repo: re
 func foldTraceSummary(res repository.TraceSummaryRow) models.TraceSummary {
 	return models.TraceSummary{
 		TraceID:        res.TraceID,
-		StartMs:        uint64(res.StartTime.UnixMilli()),
-		EndMs:          uint64(res.EndTime.UnixMilli()),
+		StartMs:        res.StartTime.UnixMilli(),
+		EndMs:          res.EndTime.UnixMilli(),
 		DurationMs:     float64(res.EndTime.Sub(res.StartTime).Nanoseconds()) / 1_000_000,
 		RootService:    res.RootService,
 		RootOperation:  res.RootOperation,

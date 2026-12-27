@@ -12,11 +12,7 @@ type ModelUsage struct {
 	OutputTokens uint64   `json:"outputTokens"`
 	P50Ms        *float64 `json:"p50Ms"`
 	P95Ms        *float64 `json:"p95Ms"`
-	Cost         float64  `json:"cost"`
-}
-
-type ModelsResponse struct {
-	Models []ModelUsage `json:"models"`
+	Cost         *float64 `json:"cost"`
 }
 
 type modelUsageRow struct {
@@ -26,7 +22,7 @@ type modelUsageRow struct {
 	InputTokens  uint64    `ch:"in_tokens"`
 	OutputTokens uint64    `ch:"out_tokens"`
 	QS           []float64 `ch:"qs"`
-	Cost         float64   `ch:"cost"`
+	Cost         *float64  `ch:"cost"`
 }
 
 type OverviewResponse struct {
@@ -46,16 +42,16 @@ type OverviewWindow struct {
 	P50Ms        *float64 `json:"p50Ms"`
 	P95Ms        *float64 `json:"p95Ms"`
 	P99Ms        *float64 `json:"p99Ms"`
-	Cost         float64  `json:"cost"`
+	Cost         *float64 `json:"cost"`
 }
 
 type OverviewSeries struct {
-	Timestamps []int64    `json:"timestamps"`
-	LLMSpans   []uint64   `json:"llmSpans"`
-	ToolSpans  []uint64   `json:"toolSpans"`
-	ErrorRate  []*float64 `json:"errorRate"`
-	P95Ms      []*float64 `json:"p95Ms"`
-	Cost       []float64  `json:"cost"`
+	TimestampsMs []int64    `json:"timestampsMs"`
+	LLMSpans     []uint64   `json:"llmSpans"`
+	ToolSpans    []uint64   `json:"toolSpans"`
+	ErrorRate    []*float64 `json:"errorRate"`
+	P95Ms        []*float64 `json:"p95Ms"`
+	Cost         []*float64 `json:"cost"`
 }
 
 type overviewWindowRow struct {
@@ -67,7 +63,7 @@ type overviewWindowRow struct {
 	InputTokens  uint64    `ch:"in_tokens"`
 	OutputTokens uint64    `ch:"out_tokens"`
 	QS           []float64 `ch:"qs"`
-	Cost         float64   `ch:"cost"`
+	Cost         *float64  `ch:"cost"`
 }
 
 type overviewSeriesRow struct {
@@ -77,7 +73,7 @@ type overviewSeriesRow struct {
 	TotalSpans uint64    `ch:"total_spans"`
 	ErrorSpans uint64    `ch:"error_spans"`
 	QS         []float64 `ch:"qs"`
-	Cost       float64   `ch:"cost"`
+	Cost       *float64  `ch:"cost"`
 }
 
 type traceCountRow struct {

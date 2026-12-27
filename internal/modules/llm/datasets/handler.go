@@ -34,7 +34,7 @@ func (h *Handler) RunExperiment(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondServiceError(w, r, err, "Failed to run dataset experiment")
 		return
 	}
-	httputil.RespondAccepted(w, res)
+	httputil.RespondAccepted(w, r, res)
 }
 
 func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
@@ -43,7 +43,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondServiceError(w, r, err, "Failed to list datasets")
 		return
 	}
-	httputil.RespondOK(w, contracts.ItemsResponse[DatasetSummary]{Items: res})
+	httputil.RespondOK(w, r, contracts.ItemsResponse[DatasetSummary]{Items: res})
 }
 
 func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
@@ -56,7 +56,7 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondServiceError(w, r, err, "Failed to load dataset")
 		return
 	}
-	httputil.RespondOK(w, res)
+	httputil.RespondOK(w, r, res)
 }
 
 func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
@@ -70,7 +70,7 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondServiceError(w, r, err, "Failed to create dataset")
 		return
 	}
-	httputil.RespondOK(w, res)
+	httputil.RespondOK(w, r, res)
 }
 
 func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
@@ -82,7 +82,7 @@ func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondServiceError(w, r, err, "Failed to delete dataset")
 		return
 	}
-	httputil.RespondOK(w, contracts.DeletedResponse[int64]{Deleted: id})
+	httputil.RespondOK(w, r, contracts.DeletedResponse[int64]{Deleted: id})
 }
 
 func (h *Handler) AddItems(w http.ResponseWriter, r *http.Request) {
@@ -99,5 +99,5 @@ func (h *Handler) AddItems(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondServiceError(w, r, err, "Failed to add dataset items")
 		return
 	}
-	httputil.RespondOK(w, addItemsResponse{Added: added})
+	httputil.RespondOK(w, r, addItemsResponse{Added: added})
 }

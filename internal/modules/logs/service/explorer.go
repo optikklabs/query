@@ -7,6 +7,7 @@ import (
 
 	"github.com/optikklabs/query/internal/infra/cursor"
 	"github.com/optikklabs/query/internal/modules/logs/models"
+	"github.com/optikklabs/query/internal/shared/contracts"
 	"github.com/optikklabs/query/internal/shared/filterutil"
 )
 
@@ -41,19 +42,19 @@ func (s *Service) Query(ctx context.Context, req models.QueryRequest) (models.Qu
 	}, nil
 }
 
-func (s *Service) Suggest(ctx context.Context, req models.SuggestRequest, tenantID int64) (models.SuggestResponse, error) {
+func (s *Service) Suggest(ctx context.Context, req models.SuggestRequest, tenantID int64) (contracts.ItemsResponse[models.Suggestion], error) {
 	limit, err := filterutil.Limit(req.Limit, defaultSuggestLimit, maxSuggestLimit)
 	if err != nil {
-		return models.SuggestResponse{}, err
+		return contracts.ItemsResponse[models.Suggestion]{}, err
 	}
 	var rows []models.Suggestion
 	if strings.HasPrefix(req.Field, "@") {
-		rows, err = s.repo.SuggestAttribute(ctx, tenantID, req.StartTime, req.EndTime, req.Field, req.Prefix, limit)
+		rows, err = s.repo.SuggestAttribute(ctx, tenantID, req.StartMs, req.EndMs, req.Field, req.Prefix, limit)
 	} else {
-		rows, err = s.repo.SuggestScalar(ctx, tenantID, req.StartTime, req.EndTime, req.Field, req.Prefix, limit)
+		rows, err = s.repo.SuggestScalar(ctx, tenantID, req.StartMs, req.EndMs, req.Field, req.Prefix, limit)
 	}
 	if err != nil {
-		return models.SuggestResponse{}, fmt.Errorf("logs.Suggest: %w", err)
+		return contracts.ItemsResponse[models.Suggestion]{}, fmt.Errorf("logs.Suggest: %w", err)
 	}
-	return models.SuggestResponse{Suggestions: rows}, nil
+	return contracts.ItemsResponse[models.Suggestion]{Items: rows}, nil
 }

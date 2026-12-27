@@ -3,7 +3,6 @@ package dashboards
 import (
 	"context"
 	"database/sql"
-	"fmt"
 	"strings"
 
 	"github.com/optikklabs/query/internal/infra/cursor"
@@ -88,7 +87,7 @@ func (s *Service) ListPages(ctx context.Context, tenantID int64, q ListPagesQuer
 		}
 		return cursor.Encode(PageCursor{
 			IsFavorite: row.IsFavorite,
-			SortAt:     sortAt.UTC(),
+			Timestamp:  sortAt.UTC(),
 			ID:         row.ID,
 		})
 	})
@@ -96,27 +95,17 @@ func (s *Service) ListPages(ctx context.Context, tenantID int64, q ListPagesQuer
 	for _, row := range rows {
 		items = append(items, toPageResponse(row))
 	}
-	return DashboardPageListResponse{Items: items, Total: total, PageInfo: pageInfo}, nil
+	return DashboardPageListResponse{Results: items, Total: total, PageInfo: pageInfo}, nil
 }
 
 func (s *Service) CreateWidget(ctx context.Context, tenantID, pageID int64, req CreateWidgetRequest) (WidgetResponse, error) {
-	if err := s.ensurePage(ctx, pageID, tenantID); err != nil {
-		return WidgetResponse{}, err
-	}
-	count, err := s.repo.CountWidgets(ctx, pageID, tenantID)
-	if err != nil {
-		return WidgetResponse{}, err
-	}
-	if count >= maxWidgetsPerPage {
-		return WidgetResponse{}, errorcode.ValidationError{Msg: fmt.Sprintf("page already has the maximum of %d widgets", maxWidgetsPerPage)}
-	}
 	args, err := buildWidgetArgs(tenantID, pageID, req)
 	if err != nil {
 		return WidgetResponse{}, err
 	}
 	id, err := s.repo.CreateWidget(ctx, args)
 	if err != nil {
-		return WidgetResponse{}, err
+		return WidgetResponse{}, dbutil.NoRowsAs(err, ErrNotFound)
 	}
 	return s.getWidget(ctx, tenantID, pageID, id)
 }
@@ -142,17 +131,6 @@ func (s *Service) getWidget(ctx context.Context, tenantID, pageID, widgetID int6
 		return WidgetResponse{}, dbutil.NoRowsAs(err, ErrNotFound)
 	}
 	return toWidgetResponse(row), nil
-}
-
-func (s *Service) ensurePage(ctx context.Context, pageID, tenantID int64) error {
-	ok, err := s.repo.PageExists(ctx, pageID, tenantID)
-	if err != nil {
-		return err
-	}
-	if !ok {
-		return ErrNotFound
-	}
-	return nil
 }
 
 func buildPageArgs(tenantID, userID int64, req CreatePageRequest) (pageInsertArgs, error) {

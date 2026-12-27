@@ -2,6 +2,7 @@ package overview
 
 import (
 	"context"
+	"math"
 	"slices"
 
 	"github.com/optikklabs/query/internal/infra/cursor"
@@ -24,11 +25,14 @@ var (
 )
 
 func (s *Service) QueryTraces(ctx context.Context, tenantID int64, req TracesQueryRequest) (TracesQueryResponse, error) {
-	if err := filterutil.ValidateTimeRange(req.StartTime, req.EndTime); err != nil {
+	if err := filterutil.ValidateTimeRange(req.StartMs, req.EndMs); err != nil {
 		return TracesQueryResponse{}, err
 	}
 	if !slices.Contains(traceStatuses, req.Status) {
 		return TracesQueryResponse{}, errorcode.ValidationError{Msg: "status must be error or ok"}
+	}
+	if math.IsNaN(req.MinDurationMs) || math.IsInf(req.MinDurationMs, 0) || req.MinDurationMs < 0 || math.Round(req.MinDurationMs*1e6) > float64(math.MaxUint64) {
+		return TracesQueryResponse{}, errorcode.ValidationError{Msg: "minDurationMs must be a non-negative finite duration in milliseconds"}
 	}
 	limit, err := filterutil.Limit(req.Limit, defaultTracesLimit, maxTracesLimit)
 	if err != nil {
@@ -44,7 +48,7 @@ func (s *Service) QueryTraces(ctx context.Context, tenantID int64, req TracesQue
 		return TracesQueryResponse{}, err
 	}
 	rows, info := cursor.Paginate(rows, req.Limit, func(r llmTraceRow) string {
-		return cursor.Encode(traceCursor{StartNs: uint64(r.StartTime.UnixNano()), SpanID: r.SpanID})
+		return cursor.Encode(traceCursor{Timestamp: r.StartTime.UTC(), SpanID: r.SpanID})
 	})
 	results := make([]LLMTrace, len(rows))
 	traceIDs := make([]string, len(rows))
@@ -71,7 +75,7 @@ func (s *Service) QueryTraces(ctx context.Context, tenantID int64, req TracesQue
 			Cost:          r.Cost,
 		}
 	}
-	scores, err := s.repo.ScoresForTraces(ctx, tenantID, req.StartTime, req.EndTime, traceIDs)
+	scores, err := s.repo.ScoresForTraces(ctx, tenantID, req.StartMs, req.EndMs, traceIDs)
 	if err != nil {
 		return TracesQueryResponse{}, err
 	}
@@ -104,8 +108,8 @@ func groupScores(rows []traceScoreRow) map[string][]TraceScore {
 	return out
 }
 
-func (s *Service) TraceDetail(ctx context.Context, tenantID int64, traceID string, startTimeMs, endTimeMs int64) (TraceDetailResponse, error) {
-	rows, err := s.repo.TraceSpans(ctx, tenantID, traceID, startTimeMs, endTimeMs)
+func (s *Service) TraceDetail(ctx context.Context, tenantID int64, traceID string, startMs, endMs int64) (TraceDetailResponse, error) {
+	rows, err := s.repo.TraceSpans(ctx, tenantID, traceID, startMs, endMs)
 	if err != nil {
 		return TraceDetailResponse{}, err
 	}
@@ -113,7 +117,7 @@ func (s *Service) TraceDetail(ctx context.Context, tenantID int64, traceID strin
 		return TraceDetailResponse{}, errTraceNotFound
 	}
 	resp := buildTraceDetail(traceID, rows)
-	scores, err := s.repo.ScoresForTraces(ctx, tenantID, startTimeMs, endTimeMs, []string{traceID})
+	scores, err := s.repo.ScoresForTraces(ctx, tenantID, startMs, endMs, []string{traceID})
 	if err != nil {
 		return TraceDetailResponse{}, err
 	}
@@ -123,13 +127,13 @@ func (s *Service) TraceDetail(ctx context.Context, tenantID int64, traceID strin
 }
 
 func buildTraceDetail(traceID string, rows []traceSpanRow) TraceDetailResponse {
-	resp := TraceDetailResponse{TraceID: traceID, Spans: make([]LLMSpan, len(rows))}
+	resp := TraceDetailResponse{Cost: new(float64), TraceID: traceID, Spans: make([]LLMSpan, len(rows))}
 	for i, r := range rows {
 		span := mapLLMSpan(r)
 		resp.Spans[i] = span
 		resp.InputTokens += r.InputTokens
 		resp.OutputTokens += r.OutputTokens
-		resp.Cost += span.Cost
+		resp.Cost = pricing.Add(resp.Cost, span.Cost)
 		resp.HasError = resp.HasError || r.HasError
 		if r.ParentSpanID == "" {
 			applyTraceRoot(&resp, r)
@@ -141,7 +145,7 @@ func buildTraceDetail(traceID string, rows []traceSpanRow) TraceDetailResponse {
 func mapLLMSpan(r traceSpanRow) LLMSpan {
 	return LLMSpan{
 		SpanID: r.SpanID, ParentSpanID: r.ParentSpanID, Name: r.Name,
-		Service: r.Service, Operation: r.Operation, Kind: r.Kind, Vendor: r.Vendor,
+		Service: r.Service, Operation: r.Operation, SpanKind: r.Kind, Vendor: r.Vendor,
 		Model: r.Model, ResponseModel: r.ResponseModel, StartMs: r.Timestamp.UnixMilli(),
 		DurationMs: float64(r.DurationNano) / 1e6, HasError: r.HasError,
 		InputTokens: r.InputTokens, OutputTokens: r.OutputTokens,
@@ -173,8 +177,8 @@ func fillTraceIO(resp *TraceDetailResponse, rows []traceSpanRow) {
 }
 
 // SpanIO returns the untruncated prompt/completion for a single span.
-func (s *Service) SpanIO(ctx context.Context, tenantID int64, traceID, spanID string, startTimeMs, endTimeMs int64) (SpanIOResponse, error) {
-	row, err := s.repo.TraceSpanIO(ctx, tenantID, traceID, spanID, startTimeMs, endTimeMs)
+func (s *Service) SpanIO(ctx context.Context, tenantID int64, traceID, spanID string, startMs, endMs int64) (SpanIOResponse, error) {
+	row, err := s.repo.TraceSpanIO(ctx, tenantID, traceID, spanID, startMs, endMs)
 	if err != nil {
 		return SpanIOResponse{}, dbutil.NoRowsAs(err, errSpanNotFound)
 	}

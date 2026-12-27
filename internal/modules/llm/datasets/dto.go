@@ -37,8 +37,8 @@ type RunSummary struct {
 	Status        string          `json:"status"`
 	ItemCount     int             `json:"itemCount"`
 	AvgScores     json.RawMessage `json:"avgScores"`
-	TotalCostUsd  float64         `json:"totalCostUsd"`
-	AvgLatencyMs  float64         `json:"avgLatencyMs"`
+	TotalCostUsd  *float64        `json:"totalCostUsd"`
+	AvgMs         float64         `json:"avgMs"`
 	Error         string          `json:"error,omitempty"`
 	CreatedAtMs   int64           `json:"createdAtMs"`
 	CompletedAtMs *int64          `json:"completedAtMs"`
@@ -53,7 +53,7 @@ type RunItem struct {
 	DatasetItemID int64           `json:"datasetItemId"`
 	Output        json.RawMessage `json:"output,omitempty"`
 	LatencyMs     int             `json:"latencyMs"`
-	CostUsd       float64         `json:"costUsd"`
+	CostUsd       *float64        `json:"costUsd"`
 	Scores        json.RawMessage `json:"scores"`
 	Error         string          `json:"error,omitempty"`
 }
@@ -99,7 +99,7 @@ type runRow struct {
 	Status        string         `db:"status"`
 	ItemCount     int            `db:"item_count"`
 	AvgScoresJSON []byte         `db:"avg_scores_json"`
-	TotalCostUsd  float64        `db:"total_cost_usd"`
+	TotalCostUsd  *float64       `db:"total_cost_usd"`
 	AvgLatencyMs  float64        `db:"avg_latency_ms"`
 	Error         sql.NullString `db:"error"`
 	CreatedAt     time.Time      `db:"created_at"`
@@ -110,7 +110,7 @@ type runItemRow struct {
 	DatasetItemID int64          `db:"dataset_item_id"`
 	OutputJSON    []byte         `db:"output_json"`
 	LatencyMs     int            `db:"latency_ms"`
-	CostUsd       float64        `db:"cost_usd"`
+	CostUsd       *float64       `db:"cost_usd"`
 	ScoresJSON    []byte         `db:"scores_json"`
 	Error         sql.NullString `db:"error"`
 }
