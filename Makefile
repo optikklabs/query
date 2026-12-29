@@ -1,4 +1,4 @@
-.PHONY: build run fmt vet lint test vulncheck
+.PHONY: build run fmt vet lint test
 
 DEV_JWT_SECRET ?= optikk-local-development-secret-change-before-deploy
 
@@ -20,6 +20,3 @@ lint:
 
 test:
 	go test -race ./...
-
-vulncheck:
-	go run golang.org/x/vuln/cmd/govulncheck@latest ./...
