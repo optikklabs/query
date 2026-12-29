@@ -3,19 +3,38 @@ package infrastructure
 import (
 	"github.com/ClickHouse/clickhouse-go/v2"
 	"github.com/go-chi/chi/v5"
+	"google.golang.org/grpc"
 
-	"github.com/optikklabs/query/internal/modules/infrastructure/repository"
-	"github.com/optikklabs/query/internal/modules/infrastructure/service"
+	infrav1 "github.com/optikklabs/proto/gen/go/optikk/query/infra/v1"
+	"github.com/optikklabs/query/internal/modules/infrastructure/containerdetail"
+	"github.com/optikklabs/query/internal/modules/infrastructure/fleet"
+	"github.com/optikklabs/query/internal/modules/infrastructure/hostdetail"
+	"github.com/optikklabs/query/internal/modules/infrastructure/hosts"
+	"github.com/optikklabs/query/internal/modules/infrastructure/nodes"
 )
 
-func NewModule(nativeQuerier clickhouse.Conn) *Module {
-	return &Module{
-		handler: &Handler{Service: service.NewService(repository.NewRepository(nativeQuerier))},
-	}
+type services struct {
+	containers *containerdetail.Service
+	fleet      *fleet.Service
+	hostDetail *hostdetail.Service
+	hosts      *hosts.Service
+	nodes      *nodes.Service
 }
 
 type Module struct {
+	svcs    services
 	handler *Handler
+}
+
+func NewModule(nativeQuerier clickhouse.Conn) *Module {
+	svcs := services{
+		containers: containerdetail.NewService(containerdetail.NewRepository(nativeQuerier)),
+		fleet:      fleet.NewService(fleet.NewRepository(nativeQuerier)),
+		hostDetail: hostdetail.NewService(hostdetail.NewRepository(nativeQuerier)),
+		hosts:      hosts.NewService(hosts.NewRepository(nativeQuerier)),
+		nodes:      nodes.NewService(nodes.NewRepository(nativeQuerier)),
+	}
+	return &Module{svcs: svcs, handler: newHandler(svcs)}
 }
 
 func (m *Module) Name() string { return "infrastructure" }
@@ -33,4 +52,8 @@ func (m *Module) RegisterRoutes(group chi.Router) {
 	group.Get("/infrastructure/nodes", h.GetInfrastructureNodes)
 	group.Get("/infrastructure/nodes/summary", h.GetInfrastructureNodeSummary)
 	group.Get("/infrastructure/nodes/{host}/services", h.GetInfrastructureNodeServices)
+}
+
+func (m *Module) RegisterGRPC(srv grpc.ServiceRegistrar) {
+	infrav1.RegisterInfrastructureServiceServer(srv, newGRPCHandler(m.svcs))
 }

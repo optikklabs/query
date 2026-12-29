@@ -5,24 +5,25 @@ import (
 	"github.com/go-chi/chi/v5"
 )
 
-func NewModule(nativeQuerier clickhouse.Conn) *Module {
-	repo := NewRepository(nativeQuerier)
-	svc := NewService(repo)
-	return &Module{handler: NewHandler(svc)}
-}
-
 type Module struct {
+	svc     *Service
 	handler *Handler
 }
 
+func NewModule(nativeQuerier clickhouse.Conn) *Module {
+	svc := NewService(NewRepository(nativeQuerier))
+	return &Module{
+		svc:     svc,
+		handler: NewHandler(svc),
+	}
+}
+
 func (m *Module) Name() string { return "llm" }
+
+func (m *Module) Service() *Service { return m.svc }
 
 func (m *Module) RegisterRoutes(group chi.Router) {
 	h := m.handler
 	group.Get("/llm/overview", h.Overview)
 	group.Get("/llm/models", h.Models)
-	group.Get("/llm/insights", h.Insights)
-	group.Post("/llm/traces/query", h.TracesQuery)
-	group.Get("/llm/traces/{traceId}", h.TraceDetail)
-	group.Get("/llm/traces/{traceId}/spans/{spanId}/io", h.SpanIO)
 }

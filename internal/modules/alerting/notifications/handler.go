@@ -8,18 +8,16 @@ import (
 )
 
 type Handler struct {
-	Service *Service
+	svc *Service
 }
 
-func NewHandler(service *Service) *Handler {
-	return &Handler{
-		Service: service,
-	}
+func NewHandler(svc *Service) *Handler {
+	return &Handler{svc: svc}
 }
 
 func (h *Handler) ListChannels(w http.ResponseWriter, r *http.Request) {
 	t := httputil.Tenant(r)
-	res, err := h.Service.ListChannels(r.Context(), t.TenantID)
+	res, err := h.svc.ListChannels(r.Context(), t.TenantID)
 	if err != nil {
 		httputil.RespondServiceError(w, r, err, "Failed to list notification channels")
 		return
@@ -33,7 +31,7 @@ func (h *Handler) CreateChannel(w http.ResponseWriter, r *http.Request) {
 	if !httputil.BindJSON(w, r, &req) {
 		return
 	}
-	res, err := h.Service.CreateChannel(r.Context(), t.TenantID, req)
+	res, err := h.svc.CreateChannel(r.Context(), t.TenantID, req)
 	if err != nil {
 		httputil.RespondServiceError(w, r, err, "Failed to create notification channel")
 		return
@@ -51,7 +49,7 @@ func (h *Handler) UpdateChannel(w http.ResponseWriter, r *http.Request) {
 	if !httputil.BindJSON(w, r, &req) {
 		return
 	}
-	res, err := h.Service.UpdateChannel(r.Context(), t.TenantID, id, req)
+	res, err := h.svc.UpdateChannel(r.Context(), t.TenantID, id, req)
 	if err != nil {
 		httputil.RespondServiceError(w, r, err, "Failed to update notification channel")
 		return
@@ -65,7 +63,7 @@ func (h *Handler) DeleteChannel(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if err := h.Service.DeleteChannel(r.Context(), t.TenantID, id); err != nil {
+	if err := h.svc.DeleteChannel(r.Context(), t.TenantID, id); err != nil {
 		httputil.RespondServiceError(w, r, err, "Failed to delete notification channel")
 		return
 	}
@@ -78,7 +76,7 @@ func (h *Handler) TestChannel(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	res, err := h.Service.TestChannel(r.Context(), t.TenantID, id)
+	res, err := h.svc.TestChannel(r.Context(), t.TenantID, id)
 	if err != nil {
 		httputil.RespondServiceError(w, r, err, "Failed to test notification channel")
 		return
@@ -88,7 +86,7 @@ func (h *Handler) TestChannel(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) ListPolicies(w http.ResponseWriter, r *http.Request) {
 	t := httputil.Tenant(r)
-	res, err := h.Service.ListPolicies(r.Context(), t.TenantID)
+	res, err := h.svc.ListPolicies(r.Context(), t.TenantID)
 	if err != nil {
 		httputil.RespondServiceError(w, r, err, "Failed to list notification policies")
 		return
@@ -102,7 +100,7 @@ func (h *Handler) CreatePolicy(w http.ResponseWriter, r *http.Request) {
 	if !httputil.BindJSON(w, r, &req) {
 		return
 	}
-	res, err := h.Service.CreatePolicy(r.Context(), t.TenantID, req)
+	res, err := h.svc.CreatePolicy(r.Context(), t.TenantID, req)
 	if err != nil {
 		httputil.RespondServiceError(w, r, err, "Failed to create notification policy")
 		return
@@ -120,7 +118,7 @@ func (h *Handler) UpdatePolicy(w http.ResponseWriter, r *http.Request) {
 	if !httputil.BindJSON(w, r, &req) {
 		return
 	}
-	res, err := h.Service.UpdatePolicy(r.Context(), t.TenantID, id, req)
+	res, err := h.svc.UpdatePolicy(r.Context(), t.TenantID, id, req)
 	if err != nil {
 		httputil.RespondServiceError(w, r, err, "Failed to update notification policy")
 		return
@@ -134,7 +132,7 @@ func (h *Handler) DeletePolicy(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if err := h.Service.DeletePolicy(r.Context(), t.TenantID, id); err != nil {
+	if err := h.svc.DeletePolicy(r.Context(), t.TenantID, id); err != nil {
 		httputil.RespondServiceError(w, r, err, "Failed to delete notification policy")
 		return
 	}
@@ -143,7 +141,7 @@ func (h *Handler) DeletePolicy(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) ListTemplates(w http.ResponseWriter, r *http.Request) {
 	t := httputil.Tenant(r)
-	res, err := h.Service.ListTemplates(r.Context(), t.TenantID)
+	res, err := h.svc.ListTemplates(r.Context(), t.TenantID)
 	if err != nil {
 		httputil.RespondServiceError(w, r, err, "Failed to list notification templates")
 		return
@@ -157,7 +155,7 @@ func (h *Handler) CreateTemplate(w http.ResponseWriter, r *http.Request) {
 	if !httputil.BindJSON(w, r, &req) {
 		return
 	}
-	res, err := h.Service.CreateTemplate(r.Context(), t.TenantID, req)
+	res, err := h.svc.CreateTemplate(r.Context(), t.TenantID, req)
 	if err != nil {
 		httputil.RespondServiceError(w, r, err, "Failed to create notification template")
 		return
@@ -175,7 +173,7 @@ func (h *Handler) UpdateTemplate(w http.ResponseWriter, r *http.Request) {
 	if !httputil.BindJSON(w, r, &req) {
 		return
 	}
-	res, err := h.Service.UpdateTemplate(r.Context(), t.TenantID, id, req)
+	res, err := h.svc.UpdateTemplate(r.Context(), t.TenantID, id, req)
 	if err != nil {
 		httputil.RespondServiceError(w, r, err, "Failed to update notification template")
 		return
@@ -189,7 +187,7 @@ func (h *Handler) DeleteTemplate(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if err := h.Service.DeleteTemplate(r.Context(), t.TenantID, id); err != nil {
+	if err := h.svc.DeleteTemplate(r.Context(), t.TenantID, id); err != nil {
 		httputil.RespondServiceError(w, r, err, "Failed to delete notification template")
 		return
 	}
@@ -198,7 +196,7 @@ func (h *Handler) DeleteTemplate(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) ListIntegrations(w http.ResponseWriter, r *http.Request) {
 	t := httputil.Tenant(r)
-	res, err := h.Service.ListIntegrations(r.Context(), t.TenantID)
+	res, err := h.svc.ListIntegrations(r.Context(), t.TenantID)
 	if err != nil {
 		httputil.RespondServiceError(w, r, err, "Failed to list notification integrations")
 		return

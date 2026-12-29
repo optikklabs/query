@@ -3,8 +3,8 @@ package detail
 import (
 	"net/http"
 
-	"github.com/optikklabs/query/internal/modules/traces/detail/models"
-	"github.com/optikklabs/query/internal/modules/traces/detail/service"
+	"github.com/optikklabs/query/internal/modules/traces/detail/spandetail"
+	"github.com/optikklabs/query/internal/modules/traces/detail/tracedetail"
 	"github.com/optikklabs/query/internal/shared/contracts"
 	"github.com/optikklabs/query/internal/shared/errorcode"
 	"github.com/optikklabs/query/internal/shared/httputil"
@@ -16,7 +16,12 @@ const (
 )
 
 type Handler struct {
-	Service *service.Service
+	traces *tracedetail.Service
+	spans  *spandetail.Service
+}
+
+func NewHandler(traces *tracedetail.Service, spans *spandetail.Service) *Handler {
+	return &Handler{traces: traces, spans: spans}
 }
 
 func traceScope(w http.ResponseWriter, r *http.Request) (tenantID int64, traceID string, startMs, endMs int64, ok bool) {
@@ -29,15 +34,12 @@ func traceScope(w http.ResponseWriter, r *http.Request) (tenantID int64, traceID
 	return httputil.Tenant(r).TenantID, traceID, startMs, endMs, ok
 }
 
-// GetTraceDetail serves the consolidated trace view: summary, span list
-// and all derived views in one response. Returns 404 when no spans exist
-// in the selected range.
 func (h *Handler) GetTraceDetail(w http.ResponseWriter, r *http.Request) {
 	tenantID, traceID, startMs, endMs, ok := traceScope(w, r)
 	if !ok {
 		return
 	}
-	detail, err := h.Service.GetTraceDetail(r.Context(), tenantID, traceID, startMs, endMs)
+	detail, err := h.traces.GetTraceDetail(r.Context(), tenantID, traceID, startMs, endMs)
 	if err != nil {
 		httputil.RespondServiceError(w, r, err, "Failed to fetch trace")
 		return
@@ -50,12 +52,12 @@ func (h *Handler) GetSpanEvents(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	events, err := h.Service.GetSpanEvents(r.Context(), tenantID, traceID, startMs, endMs)
+	events, err := h.spans.GetSpanEvents(r.Context(), tenantID, traceID, startMs, endMs)
 	if err != nil {
 		httputil.RespondServiceError(w, r, err, "Failed to query span events")
 		return
 	}
-	httputil.RespondOK(w, r, contracts.ItemsResponse[models.SpanEvent]{Items: events})
+	httputil.RespondOK(w, r, contracts.ItemsResponse[spandetail.SpanEvent]{Items: events})
 }
 
 func (h *Handler) GetSpanAttributes(w http.ResponseWriter, r *http.Request) {
@@ -68,7 +70,7 @@ func (h *Handler) GetSpanAttributes(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondErrorWithCause(w, r, http.StatusBadRequest, errorcode.Validation, "spanId is required", nil)
 		return
 	}
-	attrs, err := h.Service.GetSpanAttributes(r.Context(), tenantID, traceID, spanID, startMs, endMs)
+	attrs, err := h.spans.GetSpanAttributes(r.Context(), tenantID, traceID, spanID, startMs, endMs)
 	if err != nil {
 		httputil.RespondServiceError(w, r, err, "Failed to query span attributes")
 		return
@@ -91,11 +93,10 @@ func (h *Handler) GetRelatedTraces(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-
-	traces, err := h.Service.GetRelatedTraces(r.Context(), tenantID, serviceName, operationName, startMs, endMs, traceID, limit)
+	rows, err := h.spans.GetRelatedTraces(r.Context(), tenantID, serviceName, operationName, startMs, endMs, traceID, limit)
 	if err != nil {
 		httputil.RespondServiceError(w, r, err, "Failed to query related traces")
 		return
 	}
-	httputil.RespondOK(w, r, contracts.ItemsResponse[models.RelatedTrace]{Items: traces})
+	httputil.RespondOK(w, r, contracts.ItemsResponse[spandetail.RelatedTrace]{Items: rows})
 }

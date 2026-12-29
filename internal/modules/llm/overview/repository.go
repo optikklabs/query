@@ -6,12 +6,11 @@ import (
 	"github.com/ClickHouse/clickhouse-go/v2"
 
 	dbutil "github.com/optikklabs/query/internal/infra/database"
+	"github.com/optikklabs/query/internal/modules/llm/shared"
 	"github.com/optikklabs/query/internal/modules/llm/shared/pricing"
 	"github.com/optikklabs/query/internal/shared/chargs"
 	"github.com/optikklabs/query/internal/shared/timebucket"
 )
-
-const rollupTable = "optikk.llm_stats_1m"
 
 const llmCallCond = "gen_ai_operation = 'chat' AND gen_ai_request_model != ''"
 
@@ -33,7 +32,7 @@ func (r *Repository) ModelUsage(ctx context.Context, tenantID, startMs, endMs in
 		       sum(output_tokens)   AS out_tokens,
 		       quantilesTDigestMerge(0.5, 0.95, 0.99)(latency_state) AS qs,
 		       ` + pricing.RollupCostSQL + ` AS cost
-		FROM ` + rollupTable + `
+		FROM ` + shared.RollupTable + `
 		PREWHERE tenant_id = @tenantID AND timestamp >= @start AND timestamp < @end
 		WHERE gen_ai_request_model != ''
 		GROUP BY model
@@ -74,7 +73,7 @@ func (r *Repository) OverviewWindows(ctx context.Context, tenantID, startMs, end
 		       ` + pricing.RollupCostSQL + ` AS cost,
 		       ` + pricing.KnownRollupCostSQL + ` AS known_cost,
 		       ` + pricing.UnpricedRollupSQL + ` AS unpriced_rows
-		FROM ` + rollupTable + `
+		FROM ` + shared.RollupTable + `
 		PREWHERE tenant_id = @tenantID AND timestamp >= @prevStart AND timestamp < @end
 		GROUP BY is_current`
 	args := append(overviewArgs(tenantID, startMs, endMs), pricing.Args()...)
@@ -96,7 +95,7 @@ func (r *Repository) OverviewSeries(ctx context.Context, tenantID, startMs, endM
 		       quantilesTDigestMergeIf(0.5, 0.95, 0.99)(latency_state, ` + llmCallCond + `) AS qs,
 		       quantilesTDigestMergeIf(0.5, 0.95, 0.99)(latency_state, gen_ai_operation = 'agent') AS agent_qs,
 		       ` + pricing.RollupCostSQL + ` AS cost
-		FROM ` + rollupTable + `
+		FROM ` + shared.RollupTable + `
 		PREWHERE tenant_id = @tenantID AND timestamp >= @start AND timestamp < @end
 		GROUP BY bucket_at
 		ORDER BY bucket_at ASC`

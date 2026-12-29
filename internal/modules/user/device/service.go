@@ -99,6 +99,44 @@ func (s *Service) PollDeviceToken(ctx context.Context, deviceCode, clientIP stri
 	return response, nil
 }
 
+// CheckDeviceToken inspects a device code without updating last_polled_at, for streaming waiters.
+func (s *Service) CheckDeviceToken(ctx context.Context, deviceCode, clientIP string) (auth.CLISessionResponse, error) {
+	hash := token.HashSecret(deviceCode)
+	record, err := s.repo.FindDeviceCode(ctx, hash)
+	if err != nil {
+		return auth.CLISessionResponse{}, dbutil.NoRowsAs(fmt.Errorf("failed to look up device code: %w", err), ErrDeviceExpired)
+	}
+	now := time.Now().UTC()
+	switch {
+	case now.After(record.ExpiresAt) || record.ConsumedAt != nil:
+		return auth.CLISessionResponse{}, ErrDeviceExpired
+	case record.DeniedAt != nil:
+		return auth.CLISessionResponse{}, ErrDeviceAccessDenied
+	case record.ApprovedAt == nil || record.UserID == nil:
+		return auth.CLISessionResponse{}, ErrDeviceAuthPending
+	}
+	user, err := s.issuer.FindActiveUser(ctx, *record.UserID)
+	if err != nil {
+		return auth.CLISessionResponse{}, dbutil.NoRowsAs(fmt.Errorf("failed to load approved user: %w", err), errorcode.UnauthorizedError{Msg: "Approved user is no longer active"})
+	}
+	if err := s.repo.ConsumeDeviceCode(ctx, hash, now); err != nil {
+		return auth.CLISessionResponse{}, dbutil.NoRowsAs(fmt.Errorf("failed to consume device code: %w", err), ErrDeviceExpired)
+	}
+	var deviceName string
+	if record.DeviceName != nil {
+		deviceName = *record.DeviceName
+	}
+	response, err := s.issuer.IssueCLITokens(ctx, user, auth.SessionMeta{
+		DeviceName: deviceName,
+		ClientIP:   clientIP,
+	})
+	if err != nil {
+		return auth.CLISessionResponse{}, err
+	}
+	slog.InfoContext(ctx, "AUTH_EVENT device_login_success", slog.Int64("user_id", user.ID), slog.String("email", user.Email))
+	return response, nil
+}
+
 func evaluateDeviceCode(record shared.DeviceCodeRecord, now time.Time) error {
 	switch {
 	case now.After(record.ExpiresAt) || record.ConsumedAt != nil:

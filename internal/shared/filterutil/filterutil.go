@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/optikklabs/query/internal/shared/errorcode"
 )
@@ -23,15 +24,22 @@ var ValidAttrOps = map[string]struct{}{
 	"gt": {}, "gte": {}, "lt": {}, "lte": {}, "exists": {}, "not_exists": {},
 }
 
-// ValidateTimeRange checks a request window of Unix milliseconds.
+// ValidateTimeRange checks a request window of Unix milliseconds against the default 30-day cap.
 func ValidateTimeRange(startMs, endMs int64) error {
+	return ValidateBoundedTimeRange(startMs, endMs, MaxTimeRangeMs)
+}
+
+// ValidateBoundedTimeRange checks a request window of Unix milliseconds; maxMs of 0 leaves its length unbounded.
+func ValidateBoundedTimeRange(startMs, endMs, maxMs int64) error {
 	switch {
 	case startMs <= 0 || endMs <= 0:
 		return errorcode.ValidationError{Msg: "startMs and endMs must be positive Unix milliseconds"}
 	case startMs >= endMs:
 		return errorcode.ValidationError{Msg: "startMs must be before endMs"}
-	case endMs-startMs > MaxTimeRangeMs:
+	case maxMs == MaxTimeRangeMs && endMs-startMs > maxMs:
 		return errorcode.ValidationError{Msg: "time range must not exceed 30 days"}
+	case maxMs > 0 && endMs-startMs > maxMs:
+		return errorcode.ValidationError{Msg: fmt.Sprintf("time range must not exceed %s", time.Duration(maxMs)*time.Millisecond)}
 	}
 	return nil
 }

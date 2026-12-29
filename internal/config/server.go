@@ -5,9 +5,23 @@ import (
 )
 
 type ServerConfig struct {
-	Port           string `yaml:"port"`
-	MetricsPort    string `yaml:"metrics_port"`
-	AllowedOrigins string `yaml:"allowed_origins"`
+	Port                     string `yaml:"port"`
+	MetricsPort              string `yaml:"metrics_port"`
+	AllowedOrigins           string `yaml:"allowed_origins"`
+	GRPCPort                 string `yaml:"grpc_port"`
+	GRPCTLSCertFile          string `yaml:"grpc_tls_cert_file"`
+	GRPCTLSKeyFile           string `yaml:"grpc_tls_key_file"`
+	GRPCTLSClientCAFile      string `yaml:"grpc_tls_client_ca_file"`
+	GRPCMaxConcurrentStreams uint32 `yaml:"grpc_max_concurrent_streams"`
+	GRPCMaxRecvMsgSize       int    `yaml:"grpc_max_recv_msg_size"`
+	GRPCMaxSendMsgSize       int    `yaml:"grpc_max_send_msg_size"`
+	GRPCKeepaliveTimeSec     int    `yaml:"grpc_keepalive_time_sec"`
+	GRPCKeepaliveTimeoutSec  int    `yaml:"grpc_keepalive_timeout_sec"`
+	GRPCMaxStreamsPerTenant  int    `yaml:"grpc_max_streams_per_tenant"`
+	GRPCReflectionEnabled    bool   `yaml:"grpc_reflection_enabled"`
+	CLILatestVersion         string `yaml:"cli_latest_version"`
+	CLIMinSupportedVersion   string `yaml:"cli_min_supported_version"`
+	CLIReleaseURL            string `yaml:"cli_release_url"`
 }
 
 type AuthConfig struct {

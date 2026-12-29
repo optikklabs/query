@@ -8,11 +8,11 @@ import (
 )
 
 type Handler struct {
-	Service *Service
+	svc *Service
 }
 
-func NewHandler(service *Service) *Handler {
-	return &Handler{Service: service}
+func NewHandler(svc *Service) *Handler {
+	return &Handler{svc: svc}
 }
 
 func (h *Handler) CreateUser(w http.ResponseWriter, r *http.Request) {
@@ -23,7 +23,7 @@ func (h *Handler) CreateUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	user, err := h.Service.CreateUser(r.Context(), req, tenant.TenantID)
+	user, err := h.svc.CreateUser(r.Context(), req, tenant.TenantID)
 	if err != nil {
 		httputil.RespondServiceError(w, r, err, "Failed to create user")
 		return
@@ -44,7 +44,7 @@ func (h *Handler) UpdateUserRole(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	user, err := h.Service.SetUserRole(r.Context(), userID, tenant.TenantID, req.Role)
+	user, err := h.svc.SetUserRole(r.Context(), userID, tenant.TenantID, req.Role)
 	if err != nil {
 		httputil.RespondServiceError(w, r, err, "Failed to update user role")
 		return
@@ -55,7 +55,7 @@ func (h *Handler) UpdateUserRole(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) ListUsers(w http.ResponseWriter, r *http.Request) {
 	tenant := httputil.Tenant(r)
 
-	users, err := h.Service.ListUsers(r.Context(), tenant.TenantID)
+	users, err := h.svc.ListUsers(r.Context(), tenant.TenantID)
 	if err != nil {
 		httputil.RespondServiceError(w, r, err, "Failed to list users")
 		return
@@ -71,7 +71,7 @@ func (h *Handler) RemoveUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := h.Service.RemoveUser(r.Context(), userID, tenant.TenantID); err != nil {
+	if err := h.svc.RemoveUser(r.Context(), userID, tenant.TenantID); err != nil {
 		httputil.RespondServiceError(w, r, err, "Failed to remove user")
 		return
 	}

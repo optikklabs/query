@@ -4,19 +4,23 @@ import (
 	"database/sql"
 
 	"github.com/go-chi/chi/v5"
+	"google.golang.org/grpc"
 
+	notificationsv1 "github.com/optikklabs/proto/gen/go/optikk/query/notifications/v1"
 	"github.com/optikklabs/query/internal/modules/alerting/shared/dispatch"
 )
 
 type Module struct {
+	svc     *Service
 	handler *Handler
 }
 
 func NewModule(sqlDB *sql.DB) *Module {
-	repo := NewRepository(sqlDB)
-	dispatcher := dispatch.NewDefaultDispatcher()
-	svc := NewService(repo, dispatcher)
-	return &Module{handler: NewHandler(svc)}
+	svc := NewService(NewRepository(sqlDB), dispatch.NewDefaultDispatcher())
+	return &Module{
+		svc:     svc,
+		handler: NewHandler(svc),
+	}
 }
 
 func (m *Module) Name() string { return "alerting.notifications" }
@@ -41,4 +45,8 @@ func (m *Module) RegisterRoutes(v1 chi.Router) {
 		r.Patch("/templates/{id}", m.handler.UpdateTemplate)
 		r.Delete("/templates/{id}", m.handler.DeleteTemplate)
 	})
+}
+
+func (m *Module) RegisterGRPC(srv grpc.ServiceRegistrar) {
+	notificationsv1.RegisterNotificationsServiceServer(srv, newGRPCHandler(m.svc))
 }

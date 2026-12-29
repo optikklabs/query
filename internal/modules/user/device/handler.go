@@ -11,11 +11,11 @@ import (
 )
 
 type Handler struct {
-	Service *Service
+	svc *Service
 }
 
-func NewHandler(service *Service) *Handler {
-	return &Handler{Service: service}
+func NewHandler(svc *Service) *Handler {
+	return &Handler{svc: svc}
 }
 
 func (h *Handler) DeviceCode(w http.ResponseWriter, r *http.Request) {
@@ -23,7 +23,7 @@ func (h *Handler) DeviceCode(w http.ResponseWriter, r *http.Request) {
 	if r.ContentLength != 0 && !httputil.BindJSON(w, r, &req) {
 		return
 	}
-	resp, err := h.Service.StartDeviceAuth(r.Context(), req.DeviceName, httputil.ClientIP(r))
+	resp, err := h.svc.StartDeviceAuth(r.Context(), req.DeviceName, httputil.ClientIP(r))
 	if err != nil {
 		httputil.RespondServiceError(w, r, err, "Failed to start device authorization")
 		return
@@ -37,7 +37,7 @@ func (h *Handler) DeviceToken(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	session, err := h.Service.PollDeviceToken(r.Context(), strings.TrimSpace(req.DeviceCode), httputil.ClientIP(r))
+	session, err := h.svc.PollDeviceToken(r.Context(), strings.TrimSpace(req.DeviceCode), httputil.ClientIP(r))
 	switch {
 	case err == nil:
 		httputil.RespondOK(w, r, DeviceTokenResponse{Status: "complete", Session: &session})
@@ -57,7 +57,7 @@ func (h *Handler) DeviceLookup(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondErrorWithCause(w, r, http.StatusBadRequest, errorcode.Validation, "userCode is required", nil)
 		return
 	}
-	resp, err := h.Service.LookupPendingDevice(r.Context(), userCode)
+	resp, err := h.svc.LookupPendingDevice(r.Context(), userCode)
 	if err != nil {
 		httputil.RespondServiceError(w, r, err, "Failed to look up device code")
 		return
@@ -72,7 +72,7 @@ func (h *Handler) DeviceApprove(w http.ResponseWriter, r *http.Request) {
 	}
 
 	userCode := strings.ToUpper(strings.TrimSpace(req.UserCode))
-	if err := h.Service.ApproveDeviceCode(r.Context(), userCode, httputil.Tenant(r).UserID); err != nil {
+	if err := h.svc.ApproveDeviceCode(r.Context(), userCode, httputil.Tenant(r).UserID); err != nil {
 		httputil.RespondServiceError(w, r, err, "Failed to approve device")
 		return
 	}
@@ -86,7 +86,7 @@ func (h *Handler) DeviceDeny(w http.ResponseWriter, r *http.Request) {
 	}
 
 	userCode := strings.ToUpper(strings.TrimSpace(req.UserCode))
-	if err := h.Service.DenyDeviceCode(r.Context(), userCode, httputil.Tenant(r).UserID); err != nil {
+	if err := h.svc.DenyDeviceCode(r.Context(), userCode, httputil.Tenant(r).UserID); err != nil {
 		httputil.RespondServiceError(w, r, err, "Failed to deny device")
 		return
 	}

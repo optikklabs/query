@@ -3,21 +3,23 @@ package deployments
 import (
 	"github.com/ClickHouse/clickhouse-go/v2"
 	"github.com/go-chi/chi/v5"
+	"google.golang.org/grpc"
 
-	"github.com/optikklabs/query/internal/modules/deployments/repository"
-	"github.com/optikklabs/query/internal/modules/deployments/service"
+	deploymentsv1 "github.com/optikklabs/proto/gen/go/optikk/query/deployments/v1"
+	"github.com/optikklabs/query/internal/modules/deployments/core"
 )
 
-func NewModule(nativeQuerier clickhouse.Conn) *Module {
-	return &Module{
-		handler: &Handler{
-			service: service.NewService(repository.NewRepository(nativeQuerier)),
-		},
-	}
+type Module struct {
+	svc     *core.Service
+	handler *Handler
 }
 
-type Module struct {
-	handler *Handler
+func NewModule(nativeQuerier clickhouse.Conn) *Module {
+	svc := core.NewService(core.NewRepository(nativeQuerier))
+	return &Module{
+		svc:     svc,
+		handler: NewHandler(svc),
+	}
 }
 
 func (m *Module) Name() string { return "deployments" }
@@ -30,4 +32,8 @@ func (m *Module) RegisterRoutes(group chi.Router) {
 	group.Get("/deployments/{service}/{version}/errors", h.Errors)
 	group.Get("/deployments/{service}/{version}/endpoints", h.Endpoints)
 	group.Get("/deployments/{service}/{version}/dependencies", h.Dependencies)
+}
+
+func (m *Module) RegisterGRPC(srv grpc.ServiceRegistrar) {
+	deploymentsv1.RegisterDeploymentsServiceServer(srv, newGRPCHandler(m.svc))
 }

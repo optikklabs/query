@@ -9,10 +9,12 @@ import (
 	"github.com/optikklabs/query/internal/modules/deployments"
 	"github.com/optikklabs/query/internal/modules/infrastructure"
 	ingestion "github.com/optikklabs/query/internal/modules/ingestion"
+	llm_insights "github.com/optikklabs/query/internal/modules/llm/insights"
 	llm_overview "github.com/optikklabs/query/internal/modules/llm/overview"
 	llm_scores "github.com/optikklabs/query/internal/modules/llm/scores"
+	llm_traces "github.com/optikklabs/query/internal/modules/llm/traces"
 	"github.com/optikklabs/query/internal/modules/logs"
-	metrics_explorer "github.com/optikklabs/query/internal/modules/metrics/explorer"
+	"github.com/optikklabs/query/internal/modules/metrics"
 	saturation_database "github.com/optikklabs/query/internal/modules/saturation/database"
 	saturation_kafka "github.com/optikklabs/query/internal/modules/saturation/kafka"
 	services_errors "github.com/optikklabs/query/internal/modules/services/errors"
@@ -39,9 +41,11 @@ func configuredModules(infraDeps *Infra) []Module {
 		deployments.NewModule(ch),
 		logs.NewModule(ch),
 		infrastructure.NewModule(ch),
-		metrics_explorer.NewModule(ch),
+		metrics.NewModule(ch),
 		ingestion.NewModule(ch, infraDeps.Config.Billing),
 		llm_overview.NewModule(ch),
+		llm_insights.NewModule(ch),
+		llm_traces.NewModule(ch),
 		llm_scores.NewModule(ch, llm_scores.NewHTTPScoreWriter(infraDeps.Config.Ingestion.InternalURL, infraDeps.Config.Ingestion.InternalToken)),
 		services_errors.NewModule(ch),
 		services_redfleet.NewModule(ch),

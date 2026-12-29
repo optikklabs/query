@@ -25,7 +25,7 @@ WORKDIR /app
 COPY --from=builder /app/query .
 COPY config.yml .
 
-EXPOSE 19090 19091
+EXPOSE 19090 19091 19092
 
 # Numeric so runAsNonRoot can verify the user (65534 = nobody).
 USER 65534:65534

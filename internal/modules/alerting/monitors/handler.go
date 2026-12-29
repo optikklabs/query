@@ -2,6 +2,7 @@ package monitors
 
 import (
 	"net/http"
+	"time"
 
 	models "github.com/optikklabs/query/internal/modules/alerting/shared/models"
 	"github.com/optikklabs/query/internal/modules/alerting/shared/query"
@@ -10,14 +11,14 @@ import (
 )
 
 type Handler struct {
-	Service *Service
-	Queries query.Registry
+	svc     *Service
+	queries query.Registry
 }
 
-func NewHandler(service *Service, queries query.Registry) *Handler {
+func NewHandler(svc *Service, queries query.Registry) *Handler {
 	return &Handler{
-		Service: service,
-		Queries: queries,
+		svc:     svc,
+		queries: queries,
 	}
 }
 
@@ -32,7 +33,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	res, err := h.Service.List(r.Context(), httputil.Tenant(r).TenantID, q)
+	res, err := h.svc.List(r.Context(), httputil.Tenant(r).TenantID, q)
 	if err != nil {
 		httputil.RespondServiceError(w, r, err, "Failed to list monitors")
 		return
@@ -67,7 +68,7 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	res, err := h.Service.GetByID(r.Context(), tenant.TenantID, id)
+	res, err := h.svc.GetByID(r.Context(), tenant.TenantID, id)
 	if err != nil {
 		httputil.RespondServiceError(w, r, err, "Failed to load monitor")
 		return
@@ -81,7 +82,7 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 	if !httputil.BindJSON(w, r, &req) {
 		return
 	}
-	res, err := h.Service.Create(r.Context(), tenant.TenantID, tenant.UserID, req)
+	res, err := h.svc.Create(r.Context(), tenant.TenantID, tenant.UserID, req)
 	if err != nil {
 		httputil.RespondServiceError(w, r, err, "Failed to create monitor")
 		return
@@ -99,7 +100,7 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 	if !httputil.BindJSON(w, r, &req) {
 		return
 	}
-	res, err := h.Service.Update(r.Context(), tenant.TenantID, tenant.UserID, id, req)
+	res, err := h.svc.Update(r.Context(), tenant.TenantID, tenant.UserID, id, req)
 	if err != nil {
 		httputil.RespondServiceError(w, r, err, "Failed to update monitor")
 		return
@@ -113,9 +114,138 @@ func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if err := h.Service.Delete(r.Context(), tenant.TenantID, id); err != nil {
+	if err := h.svc.Delete(r.Context(), tenant.TenantID, id); err != nil {
 		httputil.RespondServiceError(w, r, err, "Failed to delete monitor")
 		return
 	}
 	httputil.RespondOK(w, r, contracts.DeletedResponse[int64]{Deleted: id})
+}
+
+func (h *Handler) Ack(w http.ResponseWriter, r *http.Request) {
+	tenant := httputil.Tenant(r)
+	id, ok := httputil.ParseIDParam(w, r, "id")
+	if !ok {
+		return
+	}
+	if err := h.svc.Ack(r.Context(), tenant.TenantID, tenant.UserID, id); err != nil {
+		httputil.RespondServiceError(w, r, err, "Failed to acknowledge monitor")
+		return
+	}
+	httputil.RespondOK(w, r, contracts.OKResponse{OK: true})
+}
+
+func (h *Handler) Mute(w http.ResponseWriter, r *http.Request) {
+	tenant := httputil.Tenant(r)
+	id, ok := httputil.ParseIDParam(w, r, "id")
+	if !ok {
+		return
+	}
+	var req MuteRequest
+	if !httputil.BindJSON(w, r, &req) {
+		return
+	}
+	if err := h.svc.Mute(r.Context(), tenant.TenantID, id, req.DurationSec); err != nil {
+		httputil.RespondServiceError(w, r, err, "Failed to mute monitor")
+		return
+	}
+	httputil.RespondOK(w, r, contracts.OKResponse{OK: true})
+}
+
+func (h *Handler) Unmute(w http.ResponseWriter, r *http.Request) {
+	tenant := httputil.Tenant(r)
+	id, ok := httputil.ParseIDParam(w, r, "id")
+	if !ok {
+		return
+	}
+	if err := h.svc.Unmute(r.Context(), tenant.TenantID, id); err != nil {
+		httputil.RespondServiceError(w, r, err, "Failed to unmute monitor")
+		return
+	}
+	httputil.RespondOK(w, r, contracts.OKResponse{OK: true})
+}
+
+func (h *Handler) Test(w http.ResponseWriter, r *http.Request) {
+	tenant := httputil.Tenant(r)
+	id, ok := httputil.ParseIDParam(w, r, "id")
+	if !ok {
+		return
+	}
+	res, err := h.svc.Test(r.Context(), tenant.TenantID, id, h.queries)
+	if err != nil {
+		httputil.RespondServiceError(w, r, err, "Failed to test monitor")
+		return
+	}
+	httputil.RespondOK(w, r, res)
+}
+
+func (h *Handler) Series(w http.ResponseWriter, r *http.Request) {
+	tenant := httputil.Tenant(r)
+	id, ok := httputil.ParseIDParam(w, r, "id")
+	if !ok {
+		return
+	}
+	windowMs, ok := httputil.QueryInt64(w, r, "windowMs", time.Hour.Milliseconds())
+	if !ok {
+		return
+	}
+	res, err := h.svc.Series(r.Context(), tenant.TenantID, id, h.queries, windowMs)
+	if err != nil {
+		httputil.RespondServiceError(w, r, err, "Failed to load monitor series")
+		return
+	}
+	httputil.RespondOK(w, r, res)
+}
+
+func (h *Handler) Events(w http.ResponseWriter, r *http.Request) {
+	tenant := httputil.Tenant(r)
+	id, ok := httputil.ParseIDParam(w, r, "id")
+	if !ok {
+		return
+	}
+	limit, ok := httputil.QueryLimit(w, r, defaultEventLimit, maxListLimit)
+	if !ok {
+		return
+	}
+	res, err := h.svc.Events(r.Context(), tenant.TenantID, id, limit)
+	if err != nil {
+		httputil.RespondServiceError(w, r, err, "Failed to list monitor events")
+		return
+	}
+	httputil.RespondOK(w, r, contracts.ItemsResponse[MonitorEventResponse]{Items: res})
+}
+
+func (h *Handler) Activity(w http.ResponseWriter, r *http.Request) {
+	tenant := httputil.Tenant(r)
+	since, ok := httputil.QueryInt64(w, r, "since", 0)
+	if !ok {
+		return
+	}
+	limit, ok := httputil.QueryLimit(w, r, defaultEventLimit, maxListLimit)
+	if !ok {
+		return
+	}
+	res, err := h.svc.Activity(r.Context(), tenant.TenantID, since, limit)
+	if err != nil {
+		httputil.RespondServiceError(w, r, err, "Failed to load monitor activity")
+		return
+	}
+	httputil.RespondOK(w, r, contracts.ItemsResponse[MonitorEventResponse]{Items: res})
+}
+
+func (h *Handler) StatusTimeline(w http.ResponseWriter, r *http.Request) {
+	tenant := httputil.Tenant(r)
+	id, ok := httputil.ParseIDParam(w, r, "id")
+	if !ok {
+		return
+	}
+	windowMs, ok := httputil.QueryInt64(w, r, "windowMs", (24 * time.Hour).Milliseconds())
+	if !ok {
+		return
+	}
+	res, err := h.svc.StatusTimeline(r.Context(), tenant.TenantID, id, windowMs)
+	if err != nil {
+		httputil.RespondServiceError(w, r, err, "Failed to load monitor status timeline")
+		return
+	}
+	httputil.RespondOK(w, r, res)
 }

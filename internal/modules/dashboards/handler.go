@@ -3,16 +3,17 @@ package dashboards
 import (
 	"net/http"
 
+	"github.com/optikklabs/query/internal/modules/dashboards/core"
 	"github.com/optikklabs/query/internal/shared/contracts"
 	httputil "github.com/optikklabs/query/internal/shared/httputil"
 )
 
 type Handler struct {
-	Service *Service
+	svc *core.Service
 }
 
-func NewHandler(service *Service) *Handler {
-	return &Handler{Service: service}
+func NewHandler(svc *core.Service) *Handler {
+	return &Handler{svc: svc}
 }
 
 const (
@@ -25,7 +26,7 @@ func (h *Handler) ListPages(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	res, err := h.Service.ListPages(r.Context(), httputil.Tenant(r).TenantID, q)
+	res, err := h.svc.ListPages(r.Context(), httputil.Tenant(r).TenantID, q)
 	if err != nil {
 		httputil.RespondServiceError(w, r, err, "Failed to list dashboard pages")
 		return
@@ -33,7 +34,7 @@ func (h *Handler) ListPages(w http.ResponseWriter, r *http.Request) {
 	httputil.RespondOK(w, r, res)
 }
 
-func parseListPagesQuery(w http.ResponseWriter, r *http.Request) (q ListPagesQuery, ok bool) {
+func parseListPagesQuery(w http.ResponseWriter, r *http.Request) (q core.ListPagesQuery, ok bool) {
 	mine, ok := httputil.QueryBool(w, r, "mine")
 	if !ok {
 		return q, false
@@ -64,7 +65,7 @@ func (h *Handler) GetPage(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	res, err := h.Service.GetPageDetail(r.Context(), tenant.TenantID, id)
+	res, err := h.svc.GetPageDetail(r.Context(), tenant.TenantID, id)
 	if err != nil {
 		httputil.RespondServiceError(w, r, err, "Failed to load dashboard page")
 		return
@@ -74,11 +75,11 @@ func (h *Handler) GetPage(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) CreatePage(w http.ResponseWriter, r *http.Request) {
 	tenant := httputil.Tenant(r)
-	var req CreatePageRequest
+	var req core.CreatePageRequest
 	if !httputil.BindJSON(w, r, &req) {
 		return
 	}
-	res, err := h.Service.CreatePage(r.Context(), tenant.TenantID, tenant.UserID, req)
+	res, err := h.svc.CreatePage(r.Context(), tenant.TenantID, tenant.UserID, req)
 	if err != nil {
 		httputil.RespondServiceError(w, r, err, "Failed to create dashboard page")
 		return
@@ -92,11 +93,11 @@ func (h *Handler) UpdatePage(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	var req UpdatePageRequest
+	var req core.UpdatePageRequest
 	if !httputil.BindJSON(w, r, &req) {
 		return
 	}
-	res, err := h.Service.UpdatePage(r.Context(), tenant.TenantID, tenant.UserID, id, req)
+	res, err := h.svc.UpdatePage(r.Context(), tenant.TenantID, tenant.UserID, id, req)
 	if err != nil {
 		httputil.RespondServiceError(w, r, err, "Failed to update dashboard page")
 		return
@@ -110,7 +111,7 @@ func (h *Handler) DeletePage(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if err := h.Service.DeletePage(r.Context(), tenant.TenantID, id); err != nil {
+	if err := h.svc.DeletePage(r.Context(), tenant.TenantID, id); err != nil {
 		httputil.RespondServiceError(w, r, err, "Failed to delete dashboard page")
 		return
 	}
@@ -123,11 +124,11 @@ func (h *Handler) CreateWidget(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	var req CreateWidgetRequest
+	var req core.CreateWidgetRequest
 	if !httputil.BindJSON(w, r, &req) {
 		return
 	}
-	res, err := h.Service.CreateWidget(r.Context(), tenant.TenantID, pageID, req)
+	res, err := h.svc.CreateWidget(r.Context(), tenant.TenantID, pageID, req)
 	if err != nil {
 		httputil.RespondServiceError(w, r, err, "Failed to create dashboard widget")
 		return
@@ -145,11 +146,11 @@ func (h *Handler) UpdateWidget(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	var req UpdateWidgetRequest
+	var req core.UpdateWidgetRequest
 	if !httputil.BindJSON(w, r, &req) {
 		return
 	}
-	res, err := h.Service.UpdateWidget(r.Context(), tenant.TenantID, pageID, widgetID, req)
+	res, err := h.svc.UpdateWidget(r.Context(), tenant.TenantID, pageID, widgetID, req)
 	if err != nil {
 		httputil.RespondServiceError(w, r, err, "Failed to update dashboard widget")
 		return
@@ -167,7 +168,7 @@ func (h *Handler) DeleteWidget(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if err := h.Service.DeleteWidget(r.Context(), tenant.TenantID, pageID, widgetID); err != nil {
+	if err := h.svc.DeleteWidget(r.Context(), tenant.TenantID, pageID, widgetID); err != nil {
 		httputil.RespondServiceError(w, r, err, "Failed to delete dashboard widget")
 		return
 	}

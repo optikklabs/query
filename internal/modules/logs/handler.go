@@ -5,8 +5,10 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"github.com/optikklabs/query/internal/modules/logs/models"
-	"github.com/optikklabs/query/internal/modules/logs/service"
+	"github.com/optikklabs/query/internal/modules/logs/explorer"
+	"github.com/optikklabs/query/internal/modules/logs/facets"
+	"github.com/optikklabs/query/internal/modules/logs/shared"
+	"github.com/optikklabs/query/internal/modules/logs/trends"
 	"github.com/optikklabs/query/internal/shared/contracts"
 	"github.com/optikklabs/query/internal/shared/errorcode"
 	"github.com/optikklabs/query/internal/shared/httputil"
@@ -18,15 +20,17 @@ const (
 )
 
 type Handler struct {
-	Service *service.Service
+	svcs services
 }
 
+func newHandler(svcs services) *Handler { return &Handler{svcs: svcs} }
+
 func (h *Handler) Query(w http.ResponseWriter, r *http.Request) {
-	var req models.QueryRequest
+	var req explorer.QueryRequest
 	if !httputil.BindFiltered(w, r, &req) {
 		return
 	}
-	resp, err := h.Service.Query(r.Context(), req)
+	resp, err := h.svcs.explorer.Query(r.Context(), req)
 	if err != nil {
 		httputil.RespondServiceError(w, r, err, "Failed to query logs")
 		return
@@ -35,11 +39,11 @@ func (h *Handler) Query(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) Suggest(w http.ResponseWriter, r *http.Request) {
-	var req models.SuggestRequest
-	if !httputil.BindSuggestRequest(w, r, &req, service.IsSuggestableScalarField) {
+	var req explorer.SuggestRequest
+	if !httputil.BindSuggestRequest(w, r, &req, explorer.IsSuggestableScalarField) {
 		return
 	}
-	resp, err := h.Service.Suggest(r.Context(), req, httputil.Tenant(r).TenantID)
+	resp, err := h.svcs.explorer.Suggest(r.Context(), req, httputil.Tenant(r).TenantID)
 	if err != nil {
 		httputil.RespondServiceError(w, r, err, "Failed to fetch suggestions")
 		return
@@ -48,11 +52,11 @@ func (h *Handler) Suggest(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) Facets(w http.ResponseWriter, r *http.Request) {
-	var req models.FacetsRequest
+	var req facets.FacetsRequest
 	if !httputil.BindFiltered(w, r, &req) {
 		return
 	}
-	resp, err := h.Service.Facets(r.Context(), req.Filters)
+	resp, err := h.svcs.facets.Facets(r.Context(), req.Filters)
 	if err != nil {
 		httputil.RespondServiceError(w, r, err, "Failed to query logs facets")
 		return
@@ -61,11 +65,11 @@ func (h *Handler) Facets(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) Summary(w http.ResponseWriter, r *http.Request) {
-	var req models.TrendsRequest
+	var req trends.TrendsRequest
 	if !httputil.BindFiltered(w, r, &req) {
 		return
 	}
-	sum, err := h.Service.Summary(r.Context(), req.Filters)
+	sum, err := h.svcs.trends.Summary(r.Context(), req.Filters)
 	if err != nil {
 		httputil.RespondServiceError(w, r, err, "Failed to query logs summary")
 		return
@@ -74,16 +78,16 @@ func (h *Handler) Summary(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) Trend(w http.ResponseWriter, r *http.Request) {
-	var req models.TrendsRequest
+	var req trends.TrendsRequest
 	if !httputil.BindFiltered(w, r, &req) {
 		return
 	}
-	tr, err := h.Service.Trend(r.Context(), req.Filters)
+	tr, err := h.svcs.trends.Trend(r.Context(), req.Filters)
 	if err != nil {
 		httputil.RespondServiceError(w, r, err, "Failed to query logs trend")
 		return
 	}
-	httputil.RespondOK(w, r, contracts.ItemsResponse[models.TrendBucket]{Items: tr})
+	httputil.RespondOK(w, r, contracts.ItemsResponse[trends.TrendBucket]{Items: tr})
 }
 
 func (h *Handler) GetByTrace(w http.ResponseWriter, r *http.Request) {
@@ -100,12 +104,12 @@ func (h *Handler) GetByTrace(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	logs, err := h.Service.GetByTraceID(r.Context(), httputil.Tenant(r).TenantID, traceID, startMs, endMs, limit)
+	rows, err := h.svcs.traceLogs.GetByTraceID(r.Context(), httputil.Tenant(r).TenantID, traceID, startMs, endMs, limit)
 	if err != nil {
 		httputil.RespondServiceError(w, r, err, "Failed to fetch logs by trace")
 		return
 	}
-	httputil.RespondOK(w, r, contracts.ItemsResponse[models.Log]{Items: logs})
+	httputil.RespondOK(w, r, contracts.ItemsResponse[shared.Log]{Items: rows})
 }
 
 func (h *Handler) GetByID(w http.ResponseWriter, r *http.Request) {
@@ -118,7 +122,7 @@ func (h *Handler) GetByID(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	resp, err := h.Service.GetByID(r.Context(), httputil.Tenant(r).TenantID, id, startMs, endMs)
+	resp, err := h.svcs.logDetail.GetByID(r.Context(), httputil.Tenant(r).TenantID, id, startMs, endMs)
 	if err != nil {
 		httputil.RespondServiceError(w, r, err, "Failed to fetch log")
 		return

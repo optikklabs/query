@@ -15,18 +15,18 @@ import (
 	"github.com/optikklabs/query/internal/modules/alerting/evaluator"
 	"github.com/optikklabs/query/internal/modules/alerting/shared/models"
 	"github.com/optikklabs/query/internal/modules/alerting/shared/query"
-	"github.com/optikklabs/query/internal/modules/infrastructure/seriesgroup"
-	"github.com/optikklabs/query/internal/modules/ingestion"
+	"github.com/optikklabs/query/internal/modules/infrastructure/shared/seriesgroup"
+	ingestion "github.com/optikklabs/query/internal/modules/ingestion/core"
 	"github.com/optikklabs/query/internal/modules/llm/overview"
 	"github.com/optikklabs/query/internal/modules/llm/scores"
-	logmodels "github.com/optikklabs/query/internal/modules/logs/models"
-	logrepo "github.com/optikklabs/query/internal/modules/logs/repository"
-	logsvc "github.com/optikklabs/query/internal/modules/logs/service"
-	metrics "github.com/optikklabs/query/internal/modules/metrics/explorer"
-	kafka "github.com/optikklabs/query/internal/modules/saturation/kafka/repository"
-	em "github.com/optikklabs/query/internal/modules/services/errors/models"
-	er "github.com/optikklabs/query/internal/modules/services/errors/repository"
-	es "github.com/optikklabs/query/internal/modules/services/errors/service"
+	llmtraces "github.com/optikklabs/query/internal/modules/llm/traces"
+	logsexp "github.com/optikklabs/query/internal/modules/logs/explorer"
+	logsfacets "github.com/optikklabs/query/internal/modules/logs/facets"
+	logstrace "github.com/optikklabs/query/internal/modules/logs/tracelogs"
+	metrics "github.com/optikklabs/query/internal/modules/metrics/core"
+	kafka "github.com/optikklabs/query/internal/modules/saturation/kafka/explorer"
+	issuesexp "github.com/optikklabs/query/internal/modules/services/errors/explorer"
+	issuesgrp "github.com/optikklabs/query/internal/modules/services/errors/groups"
 	traces "github.com/optikklabs/query/internal/modules/traces/explorer"
 	"github.com/optikklabs/query/internal/shared/spanfilter"
 )
@@ -201,15 +201,15 @@ func TestSchemaClickHouse(t *testing.T) {
 		}
 		r.ExcludeServices = nil
 		r.Attributes = []spanfilter.AttrFilter{{Key: "db.system", Op: "eq", Value: "mysql"}}
-		issues := es.NewService(er.NewRepository(db))
-		ov, err := issues.QueryErrorOverview(ctx, em.OverviewRequest{RangeRequest: r})
+		issues := issuesexp.NewService(issuesexp.NewRepository(db))
+		ov, err := issues.QueryErrorOverview(ctx, issuesexp.OverviewRequest{RangeRequest: r})
 		check(t, err)
 		if ov.Summary.TotalErrors != 10 || ov.Summary.NewIssues != 0 {
 			t.Fatal(ov)
 		}
 		var group string
 		check(t, db.QueryRow(ctx, "SELECT error_group_id FROM error_events WHERE tenant_id=? LIMIT 1", tenant).Scan(&group))
-		facets, err := issues.GetErrorGroupFacets(ctx, tenant, start, end, group)
+		facets, err := issuesgrp.NewService(issuesgrp.NewRepository(db)).GetErrorGroupFacets(ctx, tenant, start, end, group)
 		check(t, err)
 		for _, g := range facets {
 			if g.Key == "pod" && len(g.Facets) == 9 && g.Facets[8].Count == 2 && *g.Facets[0].Pct == 10 {
@@ -220,12 +220,12 @@ func TestSchemaClickHouse(t *testing.T) {
 	})
 	t.Run("logs", func(t *testing.T) {
 		insert(t, `INSERT INTO logs (tenant_id,timestamp,ts_bucket,log_id,severity_text,body) SELECT @id,toDateTime(@ts),intDiv(@ts,300)*300,toString(number),'ERROR','same' FROM numbers(2)`)
-		svc := logsvc.NewService(logrepo.NewRepository(db))
-		req := logmodels.QueryRequest{Limit: 1}
+		svc := logsexp.NewService(logsexp.NewRepository(db))
+		req := logsexp.QueryRequest{Limit: 1}
 		req.StartMs = start
 		req.EndMs = end
 		check(t, req.BindTenant(tenant))
-		facets, err := svc.Facets(ctx, req.Filters)
+		facets, err := logsfacets.NewService(logsfacets.NewRepository(db)).Facets(ctx, req.Filters)
 		check(t, err)
 		if len(facets.Severity) != 1 || facets.Severity[0] != "ERROR" {
 			t.Fatal(facets)
@@ -241,7 +241,7 @@ func TestSchemaClickHouse(t *testing.T) {
 		if last.PageInfo.HasMore || len(last.Results) != 1 || last.Results[0].ID == page.Results[0].ID {
 			t.Fatal(last)
 		}
-		if outOfRange, err := svc.GetByTraceID(ctx, tenant, "", start-60000, start-1, 10); err != nil || len(outOfRange) != 0 {
+		if outOfRange, err := logstrace.NewService(logstrace.NewRepository(db)).GetByTraceID(ctx, tenant, "", start-60000, start-1, 10); err != nil || len(outOfRange) != 0 {
 			t.Fatal(outOfRange, err)
 		}
 		repo := ingestion.NewRepository(db)
@@ -276,8 +276,8 @@ func TestSchemaClickHouse(t *testing.T) {
 		if dashboard.Current.Cost != nil || dashboard.Current.InputTokens != 200 {
 			t.Fatal(dashboard.Current)
 		}
-		llm := overview.NewService(overview.NewRepository(db))
-		req := overview.TracesQueryRequest{StartMs: start, EndMs: end, Limit: 1, MinDurationMs: new(1.001), MaxDurationMs: new(1.001)}
+		llm := llmtraces.NewService(llmtraces.NewRepository(db))
+		req := llmtraces.TracesQueryRequest{StartMs: start, EndMs: end, Limit: 1, MinDurationMs: new(1.001), MaxDurationMs: new(1.001)}
 		page, err := llm.QueryTraces(ctx, tenant, req)
 		check(t, err)
 		if !page.PageInfo.HasMore || len(page.Results) != 1 || page.Results[0].TraceID != "1" {
@@ -290,7 +290,7 @@ func TestSchemaClickHouse(t *testing.T) {
 			t.Fatal(page)
 		}
 		req.Cursor = ""
-		req.Predicates = []overview.TracePredicate{{Field: "cost", Op: "gte", Values: []string{"0"}}, {Field: "sessionId", Op: "eq", Values: []string{"test"}}}
+		req.Predicates = []llmtraces.TracePredicate{{Field: "cost", Op: "gte", Values: []string{"0"}}, {Field: "sessionId", Op: "eq", Values: []string{"test"}}}
 		filtered, err := llm.QueryTraces(ctx, tenant, req)
 		check(t, err)
 		if len(filtered.Results) != 1 || filtered.Results[0].TraceID != "0" || filtered.PageInfo.HasMore {

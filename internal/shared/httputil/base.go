@@ -274,18 +274,7 @@ func parseRange(r *http.Request, maxMs int64) (startMs, endMs int64, err error) 
 	if startErr != nil || endErr != nil {
 		return 0, 0, errors.New("startMs and endMs must be positive Unix milliseconds")
 	}
-	if maxMs == filterutil.MaxTimeRangeMs {
-		return startMs, endMs, filterutil.ValidateTimeRange(startMs, endMs)
-	}
-	switch {
-	case startMs <= 0 || endMs <= 0:
-		return 0, 0, errors.New("startMs and endMs must be positive Unix milliseconds")
-	case startMs >= endMs:
-		return 0, 0, errors.New("startMs must be before endMs")
-	case maxMs > 0 && endMs-startMs > maxMs:
-		return 0, 0, fmt.Errorf("time range must not exceed %s", time.Duration(maxMs)*time.Millisecond)
-	}
-	return startMs, endMs, nil
+	return startMs, endMs, filterutil.ValidateBoundedTimeRange(startMs, endMs, maxMs)
 }
 
 // comparisonShift returns how far before the requested window the compareTo

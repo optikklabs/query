@@ -13,12 +13,14 @@ import (
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 
 	"github.com/optikklabs/query/internal/config"
+	"github.com/optikklabs/query/internal/infra/middleware"
 )
 
 type App struct {
 	Config  config.Config
 	Infra   *Infra
 	Modules []Module
+	Limiter *middleware.TenantLimiter
 }
 
 func New(cfg config.Config) (*App, error) {
@@ -33,6 +35,7 @@ func New(cfg config.Config) (*App, error) {
 		Config:  cfg,
 		Infra:   infraDeps,
 		Modules: modules,
+		Limiter: middleware.NewTenantLimiter(100, 200),
 	}, nil
 }
 
@@ -42,6 +45,13 @@ func (a *App) Start(ctx context.Context) error {
 	var g run.Group
 	runAddContextCancelActor(ctx, &g)
 	a.addHTTPServerActor(ctx, &g)
+	if err := a.addGRPCServerActor(ctx, &g); err != nil {
+		a.stopBackgroundModules(ctx)
+		if closeErr := a.Infra.Close(); closeErr != nil {
+			slog.WarnContext(ctx, "error closing infrastructure", slog.Any("error", closeErr))
+		}
+		return err
+	}
 	a.addMetricsServerActor(ctx, &g)
 
 	err := g.Run()

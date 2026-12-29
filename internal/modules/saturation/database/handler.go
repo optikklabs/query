@@ -3,52 +3,47 @@ package database
 import (
 	"context"
 	"net/http"
-	"regexp"
 	"strings"
 
-	"github.com/optikklabs/query/internal/modules/saturation/database/filter"
-	"github.com/optikklabs/query/internal/modules/saturation/database/models"
-	"github.com/optikklabs/query/internal/modules/saturation/database/repository"
-	"github.com/optikklabs/query/internal/modules/saturation/database/service"
+	"github.com/optikklabs/query/internal/modules/saturation/database/explorer"
+	"github.com/optikklabs/query/internal/modules/saturation/database/latency"
+	"github.com/optikklabs/query/internal/modules/saturation/database/querydetail"
+	"github.com/optikklabs/query/internal/modules/saturation/database/shared"
 	"github.com/optikklabs/query/internal/shared/contracts"
 	"github.com/optikklabs/query/internal/shared/errorcode"
 	"github.com/optikklabs/query/internal/shared/filterutil"
 	"github.com/optikklabs/query/internal/shared/httputil"
 )
 
-var queryHashPattern = regexp.MustCompile(`^[0-9a-f]{16}$`)
-
 type Handler struct {
-	service *service.Service
+	svcs Services
 }
 
-func NewHandler(databaseService *service.Service) *Handler {
-	return &Handler{service: databaseService}
-}
+func NewHandler(svcs Services) *Handler { return &Handler{svcs: svcs} }
 
 func (h *Handler) GetDatastoreSystems(w http.ResponseWriter, r *http.Request) {
 	httputil.HandleRangeQuery(w, r, "Failed to query datastore systems", func(ctx context.Context, tenantID, startMs, endMs int64) (any, error) {
-		rows, err := h.service.GetDatastoreSystems(ctx, tenantID, startMs, endMs)
+		rows, err := h.svcs.Explorer.GetDatastoreSystems(ctx, tenantID, startMs, endMs)
 		if err != nil {
 			return nil, err
 		}
-		return contracts.ItemsResponse[models.DatastoreSystemRow]{Items: rows}, nil
+		return contracts.ItemsResponse[explorer.DatastoreSystemRow]{Items: rows}, nil
 	})
 }
 
 func (h *Handler) GetLatencyBySystem(w http.ResponseWriter, r *http.Request) {
 	httputil.HandleRangeQuery(w, r, "Failed to query latency by system", func(ctx context.Context, tenantID, startMs, endMs int64) (any, error) {
-		rows, err := h.service.GetLatencyBySystem(ctx, tenantID, startMs, endMs, filter.ParseFilters(r))
+		rows, err := h.svcs.Latency.GetLatencyBySystem(ctx, tenantID, startMs, endMs, shared.ParseFilters(r))
 		if err != nil {
 			return nil, err
 		}
-		return contracts.ItemsResponse[models.LatencyTimeSeries]{Items: rows}, nil
+		return contracts.ItemsResponse[latency.LatencyTimeSeries]{Items: rows}, nil
 	})
 }
 
 func parseHash(w http.ResponseWriter, r *http.Request) (string, bool) {
 	values := r.URL.Query()["queryHash"]
-	if len(values) != 1 || !queryHashPattern.MatchString(strings.TrimSpace(values[0])) {
+	if len(values) != 1 || !shared.QueryHashPattern.MatchString(strings.TrimSpace(values[0])) {
 		httputil.RespondErrorWithCause(w, r, http.StatusBadRequest, errorcode.Validation, "queryHash must be provided once as 16 lowercase hexadecimal characters", nil)
 		return "", false
 	}
@@ -61,7 +56,7 @@ func (h *Handler) GetSummary(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httputil.HandleRangeQuery(w, r, "Failed to query detail summary", func(ctx context.Context, tenantID, startMs, endMs int64) (any, error) {
-		return h.service.GetSummary(ctx, tenantID, startMs, endMs, hash, filter.ParseFilters(r))
+		return h.svcs.Detail.GetSummary(ctx, tenantID, startMs, endMs, hash, shared.ParseFilters(r))
 	})
 }
 
@@ -71,11 +66,11 @@ func (h *Handler) GetTimeseries(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httputil.HandleRangeQuery(w, r, "Failed to query detail timeseries", func(ctx context.Context, tenantID, startMs, endMs int64) (any, error) {
-		rows, err := h.service.GetTimeseries(ctx, tenantID, startMs, endMs, hash, filter.ParseFilters(r))
+		rows, err := h.svcs.Detail.GetTimeseries(ctx, tenantID, startMs, endMs, hash, shared.ParseFilters(r))
 		if err != nil {
 			return nil, err
 		}
-		return contracts.ItemsResponse[models.QueryTimeseriesPoint]{Items: rows}, nil
+		return contracts.ItemsResponse[querydetail.QueryTimeseriesPoint]{Items: rows}, nil
 	})
 }
 
@@ -84,16 +79,16 @@ func (h *Handler) GetExecutions(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	limit, ok := httputil.QueryLimit(w, r, repository.DefaultExecutionsLimit, repository.MaxExecutionsLimit)
+	limit, ok := httputil.QueryLimit(w, r, shared.DefaultExecutionsLimit, shared.MaxExecutionsLimit)
 	if !ok {
 		return
 	}
 	httputil.HandleRangeQuery(w, r, "Failed to query detail executions", func(ctx context.Context, tenantID, startMs, endMs int64) (any, error) {
-		rows, err := h.service.GetExecutions(ctx, tenantID, startMs, endMs, hash, filter.ParseFilters(r), limit)
+		rows, err := h.svcs.Detail.GetExecutions(ctx, tenantID, startMs, endMs, hash, shared.ParseFilters(r), limit)
 		if err != nil {
 			return nil, err
 		}
-		return contracts.ItemsResponse[models.QueryExecution]{Items: rows}, nil
+		return contracts.ItemsResponse[querydetail.QueryExecution]{Items: rows}, nil
 	})
 }
 
@@ -104,7 +99,7 @@ type queryPatternsRequest struct {
 	Cursor   string `json:"cursor"`
 	TenantID int64  `json:"-"`
 
-	filter.ExplorerFilters
+	shared.ExplorerFilters
 }
 
 func (r *queryPatternsRequest) BindTenant(tenantID int64) error {
@@ -117,7 +112,7 @@ func (h *Handler) QueryPatterns(w http.ResponseWriter, r *http.Request) {
 	if !httputil.BindFiltered(w, r, &req) {
 		return
 	}
-	resp, err := h.service.QueryPatterns(r.Context(), req.TenantID, req.StartMs, req.EndMs, req.ExplorerFilters, req.Limit, req.Cursor)
+	resp, err := h.svcs.Patterns.QueryPatterns(r.Context(), req.TenantID, req.StartMs, req.EndMs, req.ExplorerFilters, req.Limit, req.Cursor)
 	if err != nil {
 		httputil.RespondServiceError(w, r, err, "Failed to query database patterns")
 		return
@@ -145,21 +140,17 @@ func requiredSingleParam(w http.ResponseWriter, r *http.Request, key string) (st
 }
 
 func requireExplicitRangeParams(w http.ResponseWriter, r *http.Request) bool {
-	if _, ok := requiredSingleParam(w, r, "startMs"); !ok {
+	_, ok := requiredSingleParam(w, r, "startMs")
+	if !ok {
 		return false
 	}
-	if _, ok := requiredSingleParam(w, r, "endMs"); !ok {
-		return false
-	}
-	return true
+	_, ok = requiredSingleParam(w, r, "endMs")
+	return ok
 }
 
 func (h *Handler) GetQueryPerformanceCatalogue(w http.ResponseWriter, r *http.Request) {
 	allowed := map[string]struct{}{"startMs": {}, "endMs": {}, "dbSystem": {}}
-	if rejectUnknownQueryParams(w, r, allowed) {
-		return
-	}
-	if !requireExplicitRangeParams(w, r) {
+	if rejectUnknownQueryParams(w, r, allowed) || !requireExplicitRangeParams(w, r) {
 		return
 	}
 	dbSystem, ok := requiredSingleParam(w, r, "dbSystem")
@@ -167,7 +158,7 @@ func (h *Handler) GetQueryPerformanceCatalogue(w http.ResponseWriter, r *http.Re
 		return
 	}
 	httputil.HandleRangeQuery(w, r, "Failed to query database query catalogue", func(ctx context.Context, tenantID, startMs, endMs int64) (any, error) {
-		return h.service.GetQueryPerformanceCatalogue(ctx, tenantID, startMs, endMs, dbSystem)
+		return h.svcs.Performance.GetQueryPerformanceCatalogue(ctx, tenantID, startMs, endMs, dbSystem)
 	})
 }
 
@@ -186,13 +177,13 @@ func parseSeriesScope(w http.ResponseWriter, r *http.Request) (collection, query
 		collection = collectionValues[0]
 	}
 	if len(queryHashValues) > 0 {
-		if len(queryHashValues) != 1 || !queryHashPattern.MatchString(queryHashValues[0]) {
+		if len(queryHashValues) != 1 || !shared.QueryHashPattern.MatchString(queryHashValues[0]) {
 			httputil.RespondErrorWithCause(w, r, http.StatusBadRequest, errorcode.Validation, "queryHash must be 16 lowercase hexadecimal characters", nil)
 			return "", "", 0, false
 		}
 		queryHash = queryHashValues[0]
 	}
-	limit, ok = httputil.QueryLimit(w, r, repository.DefaultSeriesLimit, repository.MaxSeriesLimit)
+	limit, ok = httputil.QueryLimit(w, r, shared.DefaultSeriesLimit, shared.MaxSeriesLimit)
 	return collection, queryHash, limit, ok
 }
 
@@ -201,10 +192,7 @@ func (h *Handler) GetQueryPerformanceSeries(w http.ResponseWriter, r *http.Reque
 		"startMs": {}, "endMs": {}, "dbSystem": {},
 		"collection": {}, "queryHash": {}, "limit": {},
 	}
-	if rejectUnknownQueryParams(w, r, allowed) {
-		return
-	}
-	if !requireExplicitRangeParams(w, r) {
+	if rejectUnknownQueryParams(w, r, allowed) || !requireExplicitRangeParams(w, r) {
 		return
 	}
 	dbSystem, ok := requiredSingleParam(w, r, "dbSystem")
@@ -216,6 +204,6 @@ func (h *Handler) GetQueryPerformanceSeries(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	httputil.HandleRangeQuery(w, r, "Failed to query database query series", func(ctx context.Context, tenantID, startMs, endMs int64) (any, error) {
-		return h.service.GetQueryPerformanceSeries(ctx, tenantID, startMs, endMs, dbSystem, collection, queryHash, limit)
+		return h.svcs.Performance.GetQueryPerformanceSeries(ctx, tenantID, startMs, endMs, dbSystem, collection, queryHash, limit)
 	})
 }

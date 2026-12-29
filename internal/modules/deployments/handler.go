@@ -6,8 +6,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"github.com/optikklabs/query/internal/modules/deployments/models"
-	"github.com/optikklabs/query/internal/modules/deployments/service"
+	"github.com/optikklabs/query/internal/modules/deployments/core"
 	"github.com/optikklabs/query/internal/shared/httputil"
 )
 
@@ -17,42 +16,44 @@ const (
 )
 
 type Handler struct {
-	service *service.Service
+	svc *core.Service
 }
+
+func NewHandler(svc *core.Service) *Handler { return &Handler{svc: svc} }
 
 func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	httputil.HandleRangeQuery(w, r, "Failed to query deployments", func(ctx context.Context, tenantID, startMs, endMs int64) (any, error) {
-		return h.service.List(ctx, models.ListRequest{TenantID: tenantID, StartMs: startMs, EndMs: endMs})
+		return h.svc.List(ctx, core.ListRequest{TenantID: tenantID, StartMs: startMs, EndMs: endMs})
 	})
 }
 
 func (h *Handler) Compare(w http.ResponseWriter, r *http.Request) {
-	h.handleDetail(w, r, "Failed to compare deployment", func(ctx context.Context, req models.DetailRequest) (any, error) {
-		return h.service.Compare(ctx, req)
+	h.handleDetail(w, r, "Failed to compare deployment", func(ctx context.Context, req core.DetailRequest) (any, error) {
+		return h.svc.Compare(ctx, req)
 	})
 }
 
 func (h *Handler) Traffic(w http.ResponseWriter, r *http.Request) {
-	h.handleDetail(w, r, "Failed to query deployment traffic", func(ctx context.Context, req models.DetailRequest) (any, error) {
-		return h.service.Traffic(ctx, req)
+	h.handleDetail(w, r, "Failed to query deployment traffic", func(ctx context.Context, req core.DetailRequest) (any, error) {
+		return h.svc.Traffic(ctx, req)
 	})
 }
 
 func (h *Handler) Errors(w http.ResponseWriter, r *http.Request) {
-	h.handleDetail(w, r, "Failed to query deployment errors", func(ctx context.Context, req models.DetailRequest) (any, error) {
-		return h.service.Errors(ctx, req)
+	h.handleDetail(w, r, "Failed to query deployment errors", func(ctx context.Context, req core.DetailRequest) (any, error) {
+		return h.svc.Errors(ctx, req)
 	})
 }
 
 func (h *Handler) Endpoints(w http.ResponseWriter, r *http.Request) {
-	h.handleDetail(w, r, "Failed to query deployment endpoints", func(ctx context.Context, req models.DetailRequest) (any, error) {
-		return h.service.Endpoints(ctx, req)
+	h.handleDetail(w, r, "Failed to query deployment endpoints", func(ctx context.Context, req core.DetailRequest) (any, error) {
+		return h.svc.Endpoints(ctx, req)
 	})
 }
 
 func (h *Handler) Dependencies(w http.ResponseWriter, r *http.Request) {
-	h.handleDetail(w, r, "Failed to query deployment dependencies", func(ctx context.Context, req models.DetailRequest) (any, error) {
-		return h.service.Dependencies(ctx, req)
+	h.handleDetail(w, r, "Failed to query deployment dependencies", func(ctx context.Context, req core.DetailRequest) (any, error) {
+		return h.svc.Dependencies(ctx, req)
 	})
 }
 
@@ -60,7 +61,7 @@ func (h *Handler) handleDetail(
 	w http.ResponseWriter,
 	r *http.Request,
 	errMessage string,
-	query func(context.Context, models.DetailRequest) (any, error),
+	query func(context.Context, core.DetailRequest) (any, error),
 ) {
 	limit, ok := httputil.QueryLimit(w, r, defaultDetailLimit, maxDetailLimit)
 	if !ok {
@@ -68,8 +69,8 @@ func (h *Handler) handleDetail(
 	}
 	httputil.HandleRangeQuery(w, r, errMessage, func(ctx context.Context, tenantID, startMs, endMs int64) (any, error) {
 		_, environmentSet := r.URL.Query()["environment"]
-		req := models.DetailRequest{
-			ListRequest: models.ListRequest{
+		req := core.DetailRequest{
+			ListRequest: core.ListRequest{
 				TenantID: tenantID,
 				StartMs:  startMs,
 				EndMs:    endMs,

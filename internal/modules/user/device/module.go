@@ -4,15 +4,21 @@ import (
 	"github.com/go-chi/chi/v5"
 )
 
-func NewModule(service *Service) *Module {
-	return &Module{handler: NewHandler(service)}
-}
-
 type Module struct {
+	svc     *Service
 	handler *Handler
 }
 
+func NewModule(svc *Service) *Module {
+	return &Module{
+		svc:     svc,
+		handler: NewHandler(svc),
+	}
+}
+
 func (m *Module) Name() string { return "user.device" }
+
+func (m *Module) Service() *Service { return m.svc }
 
 func (m *Module) RegisterRoutes(group chi.Router) {
 	group.Post("/auth/device/code", m.handler.DeviceCode)

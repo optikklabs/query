@@ -6,15 +6,21 @@ import (
 	"github.com/optikklabs/query/internal/infra/token"
 )
 
-func NewModule(service *Service, tokens *token.Service) *Module {
-	return &Module{handler: NewHandler(service, tokens)}
-}
-
 type Module struct {
+	svc     *Service
 	handler *Handler
 }
 
+func NewModule(svc *Service, tokens *token.Service) *Module {
+	return &Module{
+		svc:     svc,
+		handler: NewHandler(svc, tokens),
+	}
+}
+
 func (m *Module) Name() string { return "user.auth" }
+
+func (m *Module) Service() *Service { return m.svc }
 
 func (m *Module) RegisterRoutes(group chi.Router) {
 	group.Post("/auth/login", m.handler.Login)

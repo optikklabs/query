@@ -4,21 +4,30 @@ import (
 	"github.com/ClickHouse/clickhouse-go/v2"
 	"github.com/go-chi/chi/v5"
 
-	"github.com/optikklabs/query/internal/modules/saturation/kafka/repository"
-	"github.com/optikklabs/query/internal/modules/saturation/kafka/service"
+	"github.com/optikklabs/query/internal/modules/saturation/kafka/explorer"
+	"github.com/optikklabs/query/internal/modules/saturation/kafka/topology"
 )
 
+type Module struct {
+	explorer *explorer.Service
+	topology *topology.Service
+	handler  *Handler
+}
+
 func NewModule(nativeQuerier clickhouse.Conn) *Module {
+	expSvc := explorer.NewService(explorer.NewRepository(nativeQuerier))
+	topoSvc := topology.NewService(topology.NewRepository(nativeQuerier))
 	return &Module{
-		handler: &Handler{Service: service.NewService(repository.NewRepository(nativeQuerier))},
+		explorer: expSvc,
+		topology: topoSvc,
+		handler:  NewHandler(expSvc, topoSvc),
 	}
 }
 
-type Module struct {
-	handler *Handler
-}
-
 func (m *Module) Name() string { return "saturation.kafka" }
+
+func (m *Module) ExplorerService() *explorer.Service { return m.explorer }
+func (m *Module) TopologyService() *topology.Service { return m.topology }
 
 func (m *Module) RegisterRoutes(group chi.Router) {
 	group.Get("/saturation/kafka/topics/throughput", m.handler.GetTopicThroughput)

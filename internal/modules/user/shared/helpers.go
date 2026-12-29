@@ -5,6 +5,8 @@ import (
 	"encoding/hex"
 	"net/mail"
 	"strings"
+
+	"golang.org/x/crypto/bcrypt"
 )
 
 // randomHex returns n cryptographically random bytes, hex encoded.
@@ -74,4 +76,18 @@ func NormalizeEmail(raw string) (string, bool) {
 	email := strings.ToLower(strings.TrimSpace(raw))
 	addr, err := mail.ParseAddress(email)
 	return email, err == nil && addr.Address == email
+}
+
+const MinPasswordLength = 8
+
+func PasswordIsValid(passwordHash *string, password string) bool {
+	if passwordHash == nil || *passwordHash == "" {
+		return false
+	}
+	return bcrypt.CompareHashAndPassword([]byte(*passwordHash), []byte(password)) == nil
+}
+
+func HashPassword(password string) (string, error) {
+	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+	return string(hash), err
 }

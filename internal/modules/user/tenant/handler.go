@@ -7,19 +7,19 @@ import (
 )
 
 type Handler struct {
-	Service *Service
+	svc *Service
 }
 
-func NewHandler(service *Service) *Handler {
-	return &Handler{Service: service}
+func NewHandler(svc *Service) *Handler {
+	return &Handler{svc: svc}
 }
 
 func (h *Handler) IngestionEndpoints(w http.ResponseWriter, r *http.Request) {
-	httputil.RespondOK(w, r, h.Service.IngestionEndpoints())
+	httputil.RespondOK(w, r, h.svc.IngestionEndpoints())
 }
 
 func (h *Handler) RotateAPIKey(w http.ResponseWriter, r *http.Request) {
-	resp, err := h.Service.RotateAPIKey(r.Context(), httputil.Tenant(r).TenantID)
+	resp, err := h.svc.RotateAPIKey(r.Context(), httputil.Tenant(r).TenantID)
 	if err != nil {
 		httputil.RespondServiceError(w, r, err, "Unable to rotate api key")
 		return
@@ -28,7 +28,7 @@ func (h *Handler) RotateAPIKey(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) RevokeAPIKey(w http.ResponseWriter, r *http.Request) {
-	resp, err := h.Service.RevokeAPIKey(r.Context(), httputil.Tenant(r).TenantID)
+	resp, err := h.svc.RevokeAPIKey(r.Context(), httputil.Tenant(r).TenantID)
 	if err != nil {
 		httputil.RespondServiceError(w, r, err, "Unable to revoke api key")
 		return
@@ -37,7 +37,7 @@ func (h *Handler) RevokeAPIKey(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) DeactivateTenant(w http.ResponseWriter, r *http.Request) {
-	resp, err := h.Service.DeactivateTenant(r.Context(), httputil.Tenant(r).TenantID)
+	resp, err := h.svc.DeactivateTenant(r.Context(), httputil.Tenant(r).TenantID)
 	if err != nil {
 		httputil.RespondServiceError(w, r, err, "Unable to deactivate tenant")
 		return

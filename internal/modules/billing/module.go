@@ -8,10 +8,12 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+
+	"github.com/optikklabs/query/internal/modules/billing/core"
 )
 
 type Module struct {
-	repo     *Repository
+	repo     *core.Repository
 	cancel   context.CancelFunc
 	stopped  chan struct{}
 	once     sync.Once
@@ -20,7 +22,7 @@ type Module struct {
 
 func NewModule(sqlDB *sql.DB) *Module {
 	return &Module{
-		repo:     NewRepository(sqlDB),
+		repo:     core.NewRepository(sqlDB),
 		stopped:  make(chan struct{}),
 		interval: time.Hour,
 	}

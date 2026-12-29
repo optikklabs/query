@@ -14,7 +14,6 @@ bin/
 .env.*
 .secrets/
 db/
-contract.json
 
 # IDE / OS
 .vscode
