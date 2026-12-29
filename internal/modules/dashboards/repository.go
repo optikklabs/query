@@ -41,27 +41,44 @@ VALUES
   (?, ?, ?, ?, ?, ?, ?, ?, ?)
 `
 
-func (r *Repository) CreatePage(ctx context.Context, row pageInsertArgs) (int64, error) {
-	res, err := dbutil.ExecSQL(ctx, r.db, "dashboards.CreatePage", insertPage,
+func (r *Repository) CreatePage(ctx context.Context, row pageInsertArgs, widgets []CreateWidgetRequest) (int64, error) {
+	tx, err := r.db.BeginTxx(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	res, err := dbutil.ExecSQL(ctx, tx, "dashboards.CreatePage", insertPage,
 		row.TenantID, row.Name, row.Description, row.Icon, row.IconColor,
 		row.Tags, row.IsFavorite, row.CreatedByUserID, time.Now().UTC())
 	if err != nil {
 		return 0, err
 	}
-	return res.LastInsertId()
+	id, err := res.LastInsertId()
+	if err != nil {
+		return 0, err
+	}
+	for _, widget := range widgets {
+		if _, err = tx.ExecContext(ctx, insertWidget, id, row.TenantID, []byte(widget.Spec), widget.Position, time.Now().UTC()); err != nil {
+			return 0, err
+		}
+	}
+	return id, tx.Commit()
 }
 
 const updatePage = `
 UPDATE optikk.dashboard_pages
-   SET name = ?, description = ?, icon = ?, icon_color = ?,
-       tags_json = ?, is_favorite = ?, updated_at = ?
+   SET name = COALESCE(TRIM(?), name),
+       description = IF(?, NULLIF(TRIM(?), ''), description),
+       icon = IF(?, COALESCE(NULLIF(TRIM(?), ''), 'layout-grid'), icon),
+       icon_color = IF(?, COALESCE(NULLIF(TRIM(?), ''), 'primary'), icon_color),
+       tags_json = COALESCE(?, tags_json), is_favorite = COALESCE(?, is_favorite), updated_at = ?
  WHERE id = ? AND tenant_id = ?
 `
 
-func (r *Repository) UpdatePage(ctx context.Context, id, tenantID int64, row pageInsertArgs) error {
+func (r *Repository) UpdatePage(ctx context.Context, id, tenantID int64, p UpdatePageRequest) error {
 	return dbutil.ExecMatched(ctx, r.db, "dashboards.UpdatePage", updatePage,
-		row.Name, row.Description, row.Icon, row.IconColor,
-		row.Tags, row.IsFavorite, time.Now().UTC(), id, tenantID)
+		p.Name, p.Description != nil, p.Description, p.Icon != nil, p.Icon, p.IconColor != nil, p.IconColor,
+		(*sqljson.StringList)(p.Tags), p.IsFavorite, time.Now().UTC(), id, tenantID)
 }
 
 // DeletePage removes the page; its widgets go with it (ON DELETE CASCADE).
@@ -98,15 +115,20 @@ func (r *Repository) ListPages(ctx context.Context, tenantID int64, q ListPagesQ
 
 	listWhere := whereSQL
 	listArgs := slices.Clip(args)
-	if cur != nil {
+	order := "p.is_favorite DESC, COALESCE(p.updated_at, p.created_at) DESC, p.id DESC"
+	if q.ByName {
+		order = "p.name,p.id"
+		if cur != nil {
+			listWhere += " AND (p.name,p.id) > (?,?)"
+			listArgs = append(listArgs, cur.Name, cur.ID)
+		}
+	} else if cur != nil {
 		sortAt := cur.Timestamp.UTC()
 		listWhere += " AND (p.is_favorite < ? OR (p.is_favorite = ? AND (COALESCE(p.updated_at, p.created_at) < ? OR (COALESCE(p.updated_at, p.created_at) = ? AND p.id < ?))))"
 		listArgs = append(listArgs, cur.IsFavorite, cur.IsFavorite, sortAt, sortAt, cur.ID)
 	}
 	listArgs = append(listArgs, q.Limit+1)
-	listSQL := `SELECT ` + selectPageCols + ` WHERE ` + listWhere + `
-		ORDER BY p.is_favorite DESC, COALESCE(p.updated_at, p.created_at) DESC, p.id DESC
-		LIMIT ?`
+	listSQL := "SELECT " + selectPageCols + " WHERE " + listWhere + " ORDER BY " + order + " LIMIT ?"
 
 	var rows []DashboardPageRow
 	if err := dbutil.SelectSQL(ctx, r.db, "dashboards.ListPages", &rows, listSQL, listArgs...); err != nil {
@@ -115,9 +137,28 @@ func (r *Repository) ListPages(ctx context.Context, tenantID int64, q ListPagesQ
 	return rows, total, nil
 }
 
+func (r *Repository) tagCounts(ctx context.Context, tenantID int64) (map[string]int, error) {
+	var rows []struct {
+		Tag string
+		N   int
+	}
+	err := dbutil.SelectSQL(ctx, r.db, "dashboards.tagCounts", &rows, `SELECT BINARY t.tag AS tag,COUNT(DISTINCT p.id) AS n
+ FROM optikk.dashboard_pages p CROSS JOIN JSON_TABLE(p.tags_json,'$[*]' COLUMNS(tag TEXT PATH '$')) t
+ WHERE p.tenant_id=? AND t.tag IS NOT NULL GROUP BY BINARY t.tag`, tenantID)
+	counts := make(map[string]int, len(rows))
+	for _, r := range rows {
+		counts[r.Tag] = r.N
+	}
+	return counts, err
+}
+
 func pageFilters(tenantID int64, q ListPagesQuery) ([]string, []any) {
 	where := []string{"p.tenant_id = ?"}
 	args := []any{tenantID}
+	if q.OwnerID != nil {
+		where = append(where, "p.created_by_user_id=?")
+		args = append(args, *q.OwnerID)
+	}
 	if q.Search != "" {
 		where = append(where, "p.name LIKE ?")
 		args = append(args, filterutil.LikeSubstringPattern(q.Search))

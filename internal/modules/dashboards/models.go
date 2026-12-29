@@ -44,6 +44,7 @@ type Owner struct {
 }
 
 type PageCursor struct {
+	Name       string    `json:"name,omitempty"`
 	IsFavorite bool      `json:"isFavorite"`
 	Timestamp  time.Time `json:"ts"`
 	ID         int64     `json:"id"`
@@ -64,9 +65,10 @@ type DashboardPageResponse struct {
 }
 
 type DashboardPageListResponse struct {
-	Results  []DashboardPageResponse `json:"results"`
-	Total    int                     `json:"total"`
-	PageInfo contracts.PageInfo      `json:"pageInfo"`
+	TagCounts map[string]int          `json:"tagCounts,omitempty"`
+	Results   []DashboardPageResponse `json:"results"`
+	Total     int                     `json:"total"`
+	PageInfo  contracts.PageInfo      `json:"pageInfo"`
 }
 
 type WidgetResponse struct {

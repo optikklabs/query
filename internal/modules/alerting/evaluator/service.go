@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/google/uuid"
@@ -21,12 +22,8 @@ import (
 	tmpl "github.com/optikklabs/query/internal/modules/alerting/shared/template"
 )
 
-const (
-	// claimBatch caps how many due monitors one tick claims.
-	claimBatch = 500
-	// evalConcurrency caps how many monitors one tick evaluates at once.
-	evalConcurrency = 16
-)
+// Leave room in the shared ClickHouse pool for interactive queries.
+const evalConcurrency = 8
 
 type Service struct {
 	repo       *Repository
@@ -38,51 +35,79 @@ func NewService(repo *Repository, queries query.Registry, dispatcher *dispatch.D
 	return &Service{repo: repo, queries: queries, dispatcher: dispatcher}
 }
 
-// Tick claims the monitors due at now and evaluates them concurrently.
+// Claim one worker wave at a time. Release failures before claiming more work.
 func (s *Service) Tick(ctx context.Context, now time.Time) error {
-	due, err := s.repo.ClaimDue(ctx, uuid.NewString(), now, claimBatch)
-	if err != nil {
-		return err
+	var err error
+	var released int64
+	claimed := 0
+	var completed atomic.Int64
+	var oldest, sinceSuccess time.Duration
+	for ctx.Err() == nil {
+		id := uuid.NewString()
+		due, claimErr := s.repo.ClaimDue(ctx, id, now, evalConcurrency)
+		claimed += len(due)
+		var group errgroup.Group
+		for _, job := range due {
+			oldest = max(oldest, now.Sub(job.State.NextEvaluationAt))
+			if last := job.State.LastEvaluatedAt; last.Valid {
+				sinceSuccess = max(sinceSuccess, now.Sub(last.Time))
+			}
+			group.Go(func() error {
+				if ctx.Err() != nil {
+					return ctx.Err()
+				}
+				if err := s.evalOne(ctx, job, now); err != nil {
+					return err
+				}
+				completed.Add(1)
+				return nil
+			})
+		}
+		if waveErr := group.Wait(); waveErr != nil || claimErr != nil {
+			n, releaseErr := s.repo.release(ctx, id, now)
+			released += n
+			err = errors.Join(err, claimErr, waveErr, releaseErr)
+			if claimErr != nil || releaseErr != nil {
+				break
+			}
+		}
+		if len(due) < evalConcurrency {
+			break
+		}
 	}
-	var g errgroup.Group
-	g.SetLimit(evalConcurrency)
-	for _, m := range due {
-		g.Go(func() error {
-			s.evalOne(ctx, m, now)
-			return nil
-		})
+	err = errors.Join(err, ctx.Err())
+	if claimed > 0 || err != nil {
+		slog.InfoContext(ctx, "alerting: tick",
+			slog.Int("claimed", claimed), slog.Int64("completed", completed.Load()),
+			slog.Int64("released", released), slog.Bool("timed_out", errors.Is(err, context.DeadlineExceeded)),
+			slog.Duration("oldest_due", oldest), slog.Duration("since_last_success", sinceSuccess))
 	}
-	return g.Wait()
+	return err
 }
 
-func (s *Service) evalOne(ctx context.Context, due DueMonitor, now time.Time) {
+func (s *Service) evalOne(ctx context.Context, due DueMonitor, now time.Time) error {
 	m, state := due.Monitor, due.State
 	backend, err := s.queries.For(m.Type)
 	if err != nil {
-		slog.WarnContext(ctx, "alerting: no query backend for type", slog.String("type", m.Type), slog.Int64("monitor_id", m.ID))
-		return
+		return err
 	}
 	res, err := backend.Scalar(ctx, m, now)
 	if err != nil {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
 		slog.WarnContext(ctx, "alerting: scalar eval failed", slog.Int64("monitor_id", m.ID), slog.Any("error", err))
-		s.updateState(ctx, due, rescheduleOnly(m, state, now))
-		return
+		return s.repo.reschedule(ctx, due, nextEvaluation(m, now))
 	}
-
 	d := expr.Decide(state, m.Conditions, res.Value, res.HasData, m.RenotifyEverySec.Int64, now)
 	args := buildUpdateArgs(ctx, m, state, d, res, now)
 	var pending delivery
 	if args.Pending.Valid {
 		if err := json.Unmarshal([]byte(args.Pending.String), &pending); err != nil {
-			slog.ErrorContext(ctx, "invalid pending notification", slog.Any("error", err))
-			return
+			return err
 		}
 	}
-	if !s.updateState(ctx, due, args) {
-		return
-	}
-
-	if d.Transition && (d.NewStatus != models.StatusOK || d.IsRecovery || state.NoDataSince.Valid) {
+	if d.Transition || !state.LastEvaluatedAt.Valid {
 		kind := models.EventRecovered
 		switch d.NewStatus {
 		case models.StatusAlert:
@@ -92,15 +117,21 @@ func (s *Service) evalOne(ctx context.Context, due DueMonitor, now time.Time) {
 		case models.StatusNoData:
 			kind = models.EventNoData
 		}
-		s.recordEvent(ctx, m, kind, res, d, now)
+		args.Event = &models.MonitorEventRow{MonitorID: m.ID, TenantID: m.TenantID, Kind: kind, Value: args.CurrentValue,
+			Threshold: sql.NullFloat64{Valid: res.HasData, Float64: expr.Threshold(m.Conditions, d)}, StartedAt: now}
+		if !state.LastEvaluatedAt.Valid && kind == models.EventRecovered {
+			args.Event.Note = sql.NullString{String: "initial", Valid: true}
+		}
+	}
+	args.ClaimID = due.ClaimID
+	if err := s.repo.UpdateState(ctx, args); err != nil {
+		return err
 	}
 	if args.Deliver {
 		pending.IDs = slices.DeleteFunc(pending.IDs, func(id int64) bool { return !slices.Contains(m.Notify.ChannelIDs, id) })
-		delivered := s.dispatchAll(ctx, due, &pending, now)
-		if err := s.repo.finishDelivery(ctx, due, pending.encode(ctx), delivered); err != nil {
-			slog.ErrorContext(ctx, "save delivery result", slog.Any("error", err))
-		}
+		return s.dispatchAll(ctx, due, &pending, now)
 	}
+	return nil
 }
 
 type delivery struct {
@@ -120,41 +151,8 @@ func (p delivery) encode(ctx context.Context) sql.NullString {
 	return sql.NullString{Valid: true, String: string(b)}
 }
 
-// updateState reports whether args were applied; a monitor whose status
-// changed under us was evaluated elsewhere, so its side effects are skipped.
-func (s *Service) updateState(ctx context.Context, due DueMonitor, args UpdateStateArgs) bool {
-	m := due.Monitor
-	args.ClaimID = due.ClaimID
-	err := s.repo.UpdateState(ctx, args)
-	switch {
-	case errors.Is(err, sql.ErrNoRows):
-		slog.InfoContext(ctx, "alerting: state changed concurrently, skipping", slog.Int64("monitor_id", m.ID))
-		return false
-	case err != nil:
-		slog.WarnContext(ctx, "alerting: update state failed", slog.Int64("monitor_id", m.ID), slog.Any("error", err))
-		return false
-	}
-	return true
-}
-
 func nextEvaluation(m models.MonitorRow, now time.Time) time.Time {
 	return now.Add(time.Duration(m.EvalEverySec) * time.Second)
-}
-
-// rescheduleOnly keeps the monitor's state as it is and only schedules the
-// next evaluation, for ticks where the query itself failed.
-func rescheduleOnly(m models.MonitorRow, state models.MonitorStateRow, now time.Time) UpdateStateArgs {
-	return UpdateStateArgs{
-		MonitorID:        m.ID,
-		PrevStatus:       state.Status,
-		NewStatus:        state.Status,
-		CurrentValue:     state.CurrentValue,
-		LastEvaluatedAt:  now,
-		NextEvaluationAt: nextEvaluation(m, now),
-		TriggeredAt:      state.TriggeredAt,
-		NoDataSince:      state.NoDataSince,
-		Pending:          state.Pending,
-	}
 }
 
 func buildUpdateArgs(ctx context.Context, m models.MonitorRow, state models.MonitorStateRow, d expr.Decision, res query.ScalarResult, now time.Time) UpdateStateArgs {
@@ -174,7 +172,7 @@ func buildUpdateArgs(ctx context.Context, m models.MonitorRow, state models.Moni
 			args.TriggeredAt = sql.NullTime{Valid: true, Time: now}
 		}
 	}
-	if d.Transition {
+	if d.Transition || state.AckedAt.Valid {
 		args.Pending = sql.NullString{}
 	}
 	if d.ShouldNotify && !args.Pending.Valid {
@@ -184,37 +182,34 @@ func buildUpdateArgs(ctx context.Context, m models.MonitorRow, state models.Moni
 	return args
 }
 
-func (s *Service) recordEvent(ctx context.Context, m models.MonitorRow, kind string, res query.ScalarResult, d expr.Decision, now time.Time) {
-	err := s.repo.InsertEvent(ctx, models.MonitorEventRow{
-		MonitorID: m.ID, TenantID: m.TenantID, Kind: kind,
-		Value:     sql.NullFloat64{Valid: res.HasData, Float64: res.Value},
-		Threshold: sql.NullFloat64{Valid: res.HasData, Float64: expr.Threshold(m.Conditions, d)},
-		StartedAt: now,
-	})
-	if err != nil {
-		metrics.AlertingAuditWriteFailures.WithLabelValues("event").Inc()
-		slog.WarnContext(ctx, "alerting: insert event failed",
-			slog.Int64("monitor_id", m.ID), slog.String("kind", kind), slog.Any("error", err))
-	}
-}
-
 func isMuted(m models.MonitorRow, now time.Time) bool {
 	return m.MutedUntil.Valid && m.MutedUntil.Time.After(now)
 }
 
-func (s *Service) dispatchAll(ctx context.Context, due DueMonitor, pending *delivery, now time.Time) bool {
-	delivered := false
+func (s *Service) dispatchAll(ctx context.Context, due DueMonitor, pending *delivery, now time.Time) error {
 	m := due.Monitor
-	channels, err := s.repo.deliveryChannels(ctx, due, pending.IDs)
+	channels, err := s.repo.deliveryChannels(ctx, m.TenantID, pending.IDs)
 	if err != nil {
 		slog.WarnContext(ctx, "alerting: load channels failed", slog.Int64("monitor_id", m.ID), slog.Any("error", err))
-		return false
+		return err
 	}
 	for _, ch := range channels {
-		err := s.dispatcher.Dispatch(ctx, ch, pending.Payload)
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		enabled, err := s.repo.deliveryEnabled(ctx, due)
+		if err != nil {
+			return err
+		}
+		if !enabled {
+			break
+		}
+		err = s.dispatcher.Dispatch(ctx, ch, pending.Payload)
 		if err == nil {
-			delivered = true
 			pending.IDs = slices.DeleteFunc(pending.IDs, func(id int64) bool { return id == ch.ID })
+			if err := s.repo.saveDelivery(ctx, due, pending.encode(ctx), true, len(pending.IDs) == 0); err != nil {
+				return err
+			}
 		} else {
 			metrics.AlertingDispatchFailures.WithLabelValues(ch.Type).Inc()
 			slog.WarnContext(ctx, "alerting: dispatch failed",
@@ -229,7 +224,13 @@ func (s *Service) dispatchAll(ctx context.Context, due DueMonitor, pending *deli
 				slog.Int64("monitor_id", m.ID), slog.Int64("channel_id", ch.ID), slog.Any("error", err))
 		}
 	}
-	return delivered
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	if len(channels) > 0 && len(pending.IDs) == 0 {
+		return nil
+	}
+	return s.repo.saveDelivery(ctx, due, pending.encode(ctx), false, true)
 }
 
 func buildPayload(m models.MonitorRow, prevStatus string, res query.ScalarResult, d expr.Decision) dispatch.Payload {

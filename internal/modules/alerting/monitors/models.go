@@ -31,6 +31,8 @@ type MonitorResponse struct {
 	RenotifyEverySec  *int                 `json:"renotifyEverySec"`
 	MutedUntilMs      *int64               `json:"mutedUntilMs"`
 	Active            bool                 `json:"active"`
+	AckedByUserID     *int64               `json:"ackedByUserId"`
+	AckedAtMs         *int64               `json:"ackedAtMs"`
 	LastEvaluatedAtMs *int64               `json:"lastEvaluatedAtMs"`
 	TriggeredAtMs     *int64               `json:"triggeredAtMs"`
 	CreatedAtMs       int64                `json:"createdAtMs"`
@@ -73,6 +75,8 @@ func toResponse(row models.MonitorRow, state models.MonitorStateRow) MonitorResp
 		Active:            row.Active,
 		CreatedAtMs:       row.CreatedAt.UnixMilli(),
 		UpdatedAtMs:       nullable.UnixMsPtr(row.UpdatedAt.Time, row.UpdatedAt.Valid),
+		AckedByUserID:     nullable.Ptr(state.AckedByUserID.Int64, state.AckedByUserID.Valid),
+		AckedAtMs:         nullable.UnixMsPtr(state.AckedAt.Time, state.AckedAt.Valid),
 		LastEvaluatedAtMs: nullable.UnixMsPtr(state.LastEvaluatedAt.Time, state.LastEvaluatedAt.Valid),
 		TriggeredAtMs:     nullable.UnixMsPtr(state.TriggeredAt.Time, state.TriggeredAt.Valid),
 	}

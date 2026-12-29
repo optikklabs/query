@@ -45,11 +45,17 @@ func (v *FilterValues) UnmarshalJSON(data []byte) error {
 		*v = FilterValues{one}
 		return nil
 	}
-	var many []string
+	var many []*string
 	if err := json.Unmarshal(data, &many); err != nil {
 		return errFilterValue
 	}
-	*v = many
+	*v = make(FilterValues, len(many))
+	for i, value := range many {
+		if value == nil {
+			return errFilterValue
+		}
+		(*v)[i] = *value
+	}
 	return nil
 }
 

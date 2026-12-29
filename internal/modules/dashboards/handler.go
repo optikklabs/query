@@ -34,6 +34,16 @@ func (h *Handler) ListPages(w http.ResponseWriter, r *http.Request) {
 }
 
 func parseListPagesQuery(w http.ResponseWriter, r *http.Request) (q ListPagesQuery, ok bool) {
+	mine, ok := httputil.QueryBool(w, r, "mine")
+	if !ok {
+		return q, false
+	}
+	if mine != nil && *mine {
+		id := httputil.Tenant(r).UserID
+		q.OwnerID = &id
+	}
+	q.ByName = r.URL.Query().Get("sort") == "name"
+	q.IncludeTags = r.URL.Query().Get("includeTags") == "true"
 	q.Search = r.URL.Query().Get("q")
 	q.Tag = r.URL.Query().Get("tag")
 	favorite, ok := httputil.QueryBool(w, r, "favorite")

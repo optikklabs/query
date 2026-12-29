@@ -51,7 +51,7 @@ func Decide(prev models.MonitorStateRow, cond models.Conditions, value float64, 
 	return Decision{
 		NewStatus:    newStatus,
 		Transition:   transition,
-		ShouldNotify: notify,
+		ShouldNotify: notify && (!prev.AckedAt.Valid || isRecovery),
 		IsRecovery:   isRecovery,
 		NoDataSince:  noDataSince,
 	}

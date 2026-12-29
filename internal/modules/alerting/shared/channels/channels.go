@@ -23,7 +23,7 @@ func ByIDs(ctx context.Context, db *sqlx.DB, tenantID int64, ids []int64) ([]mod
 		return nil, nil
 	}
 	q, args, err := sqlx.In(`SELECT `+Columns+` FROM optikk.notification_channels
-		 WHERE tenant_id = ? AND id IN (?)`, tenantID, ids)
+		 WHERE tenant_id = ? AND id IN (?) ORDER BY id`, tenantID, ids)
 	if err != nil {
 		return nil, err
 	}

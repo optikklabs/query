@@ -141,13 +141,16 @@ func (s *Service) Query(ctx context.Context, tenantID int64, req QueryRequest) (
 }
 
 func prepareQueries(tenantID int64, req QueryRequest) ([]preparedQuery, []string, error) {
+	if err := validateQueryShape(req.Queries); err != nil {
+		return nil, nil, err
+	}
 	prepared := make([]preparedQuery, len(req.Queries))
 	metricNames := make([]string, 0, len(req.Queries))
 	seenMetrics := make(map[string]struct{}, len(req.Queries))
 	for i, query := range req.Queries {
 		queryFilter := toFilter(tenantID, req.StartMs, req.EndMs, req.Step, query)
 		if err := queryFilter.Validate(); err != nil {
-			return nil, nil, errorcode.ValidationError{Msg: fmt.Sprintf("query %q: %v", query.ID, err)}
+			return nil, nil, invalid("query %q: %v", query.ID, err)
 		}
 		prepared[i] = preparedQuery{request: query, filter: queryFilter}
 		if _, seen := seenMetrics[query.MetricName]; !seen {

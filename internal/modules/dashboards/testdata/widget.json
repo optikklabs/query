@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "id": "w1",
+  "title": "Latency",
+  "panelType": "metrics-timeseries",
+  "layoutVariant": "standard-chart",
+  "legend": true,
+  "smooth": false,
+  "layout": { "x": 0, "y": 0, "w": 4, "h": 2 },
+  "query": {
+    "kind": "metrics",
+    "step": "1m",
+    "spaceAggregation": "avg",
+    "queries": [
+      {
+        "id": "a",
+        "where": [],
+        "groupBy": [],
+        "metricName": "latency",
+        "aggregation": "avg",
+        "spaceAggregation": "avg"
+      }
+    ]
+  }
+}

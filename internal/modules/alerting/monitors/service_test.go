@@ -1,6 +1,9 @@
 package monitors
 
 import (
+	"net/http"
+	"net/http/httptest"
+	"slices"
 	"testing"
 
 	"github.com/optikklabs/query/internal/modules/alerting/shared/models"
@@ -21,9 +24,16 @@ func TestMonitorWindows(t *testing.T) {
 }
 
 func TestEventStatus(t *testing.T) {
-	for kind, want := range map[string]string{"triggered": "alert", "recovered": "ok", "warning": "warn", "no_data": "no_data"} {
+	for kind, want := range map[string]string{"": "unevaluated", "triggered": "alert", "recovered": "ok", "warning": "warn", "no_data": "no_data"} {
 		if got := eventStatus(kind); got != want {
 			t.Fatalf("%s maps to %s", kind, got)
 		}
+	}
+}
+
+func TestTriggeredFilter(t *testing.T) {
+	q, ok := parseListQuery(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/monitors?status=alert&status=warn", http.NoBody))
+	if !ok || !slices.Equal(q.Statuses, []string{"alert", "warn"}) {
+		t.Fatal(q)
 	}
 }

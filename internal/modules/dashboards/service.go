@@ -25,19 +25,29 @@ func (s *Service) CreatePage(ctx context.Context, tenantID, userID int64, req Cr
 	if err != nil {
 		return DashboardPageResponse{}, err
 	}
-	id, err := s.repo.CreatePage(ctx, args)
+	if len(req.Widgets) > maxWidgetsPerPage {
+		return DashboardPageResponse{}, invalid("maximum of %d widgets", maxWidgetsPerPage)
+	}
+	for _, widget := range req.Widgets {
+		if err := validateWidget(widget.Spec); err != nil {
+			return DashboardPageResponse{}, err
+		}
+	}
+	id, err := s.repo.CreatePage(ctx, args, req.Widgets)
 	if err != nil {
 		return DashboardPageResponse{}, err
 	}
 	return s.GetPage(ctx, tenantID, id)
 }
 
-func (s *Service) UpdatePage(ctx context.Context, tenantID, userID, id int64, req UpdatePageRequest) (DashboardPageResponse, error) {
-	args, err := buildPageArgs(tenantID, userID, req)
-	if err != nil {
-		return DashboardPageResponse{}, err
+func (s *Service) UpdatePage(ctx context.Context, tenantID, _, id int64, req UpdatePageRequest) (DashboardPageResponse, error) {
+	if req == (UpdatePageRequest{}) {
+		return DashboardPageResponse{}, invalid("provide at least one page field")
 	}
-	if err := s.repo.UpdatePage(ctx, id, tenantID, args); err != nil {
+	if req.Name != nil && strings.TrimSpace(*req.Name) == "" {
+		return DashboardPageResponse{}, invalid("name is required")
+	}
+	if err := s.repo.UpdatePage(ctx, id, tenantID, req); err != nil {
 		return DashboardPageResponse{}, dbutil.NoRowsAs(err, ErrNotFound)
 	}
 	return s.GetPage(ctx, tenantID, id)
@@ -86,16 +96,20 @@ func (s *Service) ListPages(ctx context.Context, tenantID int64, q ListPagesQuer
 			sortAt = row.UpdatedAt.Time
 		}
 		return cursor.Encode(PageCursor{
-			IsFavorite: row.IsFavorite,
-			Timestamp:  sortAt.UTC(),
-			ID:         row.ID,
+			Name: row.Name, IsFavorite: row.IsFavorite,
+			Timestamp: sortAt.UTC(),
+			ID:        row.ID,
 		})
 	})
 	items := make([]DashboardPageResponse, 0, len(rows))
 	for _, row := range rows {
 		items = append(items, toPageResponse(row))
 	}
-	return DashboardPageListResponse{Results: items, Total: total, PageInfo: pageInfo}, nil
+	res := DashboardPageListResponse{Results: items, Total: total, PageInfo: pageInfo}
+	if q.IncludeTags && cur == nil {
+		res.TagCounts, err = s.repo.tagCounts(ctx, tenantID)
+	}
+	return res, err
 }
 
 func (s *Service) CreateWidget(ctx context.Context, tenantID, pageID int64, req CreateWidgetRequest) (WidgetResponse, error) {

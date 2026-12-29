@@ -1,11 +1,15 @@
 package dashboards
 
 import (
-	"encoding/json"
 	"fmt"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
+	"github.com/segmentio/encoding/json"
+
+	"github.com/optikklabs/query/internal/modules/metrics/explorer"
 	"github.com/optikklabs/query/internal/shared/errorcode"
 )
 
@@ -17,14 +21,14 @@ var (
 	panelTypes        = []string{"metrics-timeseries", "metrics-value", "metrics-toplist", "metrics-table"}
 	layoutVariants    = []string{"standard-chart", "kpi", "ranking", "detail-table"}
 	steps             = []string{"1m", "5m", "15m", "1h", "1d"}
-	aggregations      = []string{"avg", "sum", "min", "max", "count", "p50", "p95", "p99", "rate"}
 	spaceAggregations = []string{"avg", "sum", "min", "max"}
-	filterOperators   = []string{"eq", "neq", "in", "not_in", "wildcard"}
+	formulaToken      = regexp.MustCompile(`^(?:[0-9]+(?:[.][0-9]*)?|[.][0-9]+)(?:[eE][+-]?[0-9]+)?|^[A-Za-z_][A-Za-z_0-9]*`)
 )
 
 // panelSpecProbe holds the spec fields the server checks. The spec is stored
 // verbatim and returned as-is; the web reads it back with the same contract.
 type panelSpecProbe struct {
+	Version       *int   `json:"version,omitempty"`
 	ID            string `json:"id"`
 	Title         string `json:"title"`
 	PanelType     string `json:"panelType"`
@@ -42,16 +46,16 @@ type panelSpecProbe struct {
 		Step             string              `json:"step"`
 		SpaceAggregation string              `json:"spaceAggregation"`
 		Queries          []builderQueryProbe `json:"queries"`
+		Formulas         []struct {
+			ID         string `json:"id"`
+			Expression string `json:"expression"`
+		} `json:"formulas,omitempty"`
 	} `json:"query"`
 }
 
 type builderQueryProbe struct {
-	MetricName       string `json:"metricName"`
-	Aggregation      string `json:"aggregation"`
+	explorer.MetricQuery
 	SpaceAggregation string `json:"spaceAggregation"`
-	Where            []struct {
-		Operator string `json:"operator"`
-	} `json:"where"`
 }
 
 func invalid(format string, args ...any) error {
@@ -59,11 +63,14 @@ func invalid(format string, args ...any) error {
 }
 
 func validateWidget(spec json.RawMessage) error {
-	var p panelSpecProbe
-	if err := json.Unmarshal(spec, &p); err != nil {
+	p := panelSpecProbe{Version: new(1)}
+	// The web reads the original JSON with case-sensitive field names.
+	if rest, err := json.Parse(spec, &p, json.DontMatchCaseInsensitiveStructFields); err != nil || len(rest) != 0 {
 		return invalid("spec must be a valid panel spec object")
 	}
 	switch {
+	case p.Version == nil || *p.Version != 1:
+		return invalid("unsupported widget version")
 	case strings.TrimSpace(p.ID) == "":
 		return invalid("spec.id is required")
 	case strings.TrimSpace(p.Title) == "":
@@ -89,7 +96,61 @@ func validateWidget(spec json.RawMessage) error {
 	case !slices.Contains(spaceAggregations, q.SpaceAggregation):
 		return invalid("spec.query.spaceAggregation %q is not supported", q.SpaceAggregation)
 	}
-	return validateBuilderQueries(q.Queries)
+	queries := make([]explorer.MetricQuery, len(q.Queries))
+	ids := make(map[string]bool, len(queries))
+	for idx, item := range q.Queries {
+		if item.Where == nil || item.GroupBy == nil {
+			return invalid("each query requires where and groupBy")
+		}
+		if !slices.Contains(spaceAggregations, item.SpaceAggregation) {
+			return invalid("invalid space aggregation")
+		}
+		ids[item.ID] = true
+		queries[idx] = item.MetricQuery
+	}
+	if err := explorer.ValidateQueries(queries); err != nil {
+		return err
+	}
+	for _, formula := range q.Formulas {
+		if strings.TrimSpace(formula.ID) == "" || !validFormula(formula.Expression, ids) {
+			return invalid("invalid formula %q", formula.ID)
+		}
+	}
+	return nil
+}
+
+// Match the builder grammar without evaluating the expression.
+func validFormula(expression string, ids map[string]bool) bool {
+	depth, operand := 0, true
+	for s := strings.TrimSpace(expression); s != ""; s = strings.TrimSpace(s) {
+		switch {
+		case operand && s[0] == '(':
+			depth++
+		case !operand && s[0] == ')' && depth > 0:
+			depth--
+		case !operand && strings.ContainsRune("+-*/", rune(s[0])):
+			operand = true
+		case operand:
+			token := formulaToken.FindString(s)
+			if token == "" {
+				return false
+			}
+			if token[0] == '.' || (token[0] >= '0' && token[0] <= '9') {
+				if _, err := strconv.ParseFloat(token, 64); err != nil {
+					return false
+				}
+			} else if !ids[token] {
+				return false
+			}
+			operand = false
+			s = s[len(token):]
+			continue
+		default:
+			return false
+		}
+		s = s[1:]
+	}
+	return depth == 0 && !operand
 }
 
 func validateLayout(p panelSpecProbe) error {
@@ -101,28 +162,6 @@ func validateLayout(p panelSpecProbe) error {
 		return invalid("spec.layout w and h must be positive")
 	case *l.X < 0 || *l.Y < 0:
 		return invalid("spec.layout x and y must not be negative")
-	}
-	return nil
-}
-
-func validateBuilderQueries(queries []builderQueryProbe) error {
-	if len(queries) == 0 {
-		return invalid("spec.query.queries must have at least one query")
-	}
-	for _, q := range queries {
-		switch {
-		case strings.TrimSpace(q.MetricName) == "":
-			return invalid("spec.query.queries[].metricName is required")
-		case !slices.Contains(aggregations, q.Aggregation):
-			return invalid("aggregation %q is not supported", q.Aggregation)
-		case !slices.Contains(spaceAggregations, q.SpaceAggregation):
-			return invalid("spaceAggregation %q is not supported", q.SpaceAggregation)
-		}
-		for _, f := range q.Where {
-			if !slices.Contains(filterOperators, f.Operator) {
-				return invalid("filter operator %q is not supported", f.Operator)
-			}
-		}
 	}
 	return nil
 }

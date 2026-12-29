@@ -23,7 +23,7 @@ func SelectSQL(ctx context.Context, db *sqlx.DB, op string, dest any, query stri
 	return err
 }
 
-func ExecSQL(ctx context.Context, db *sqlx.DB, op, query string, args ...any) (sql.Result, error) {
+func ExecSQL(ctx context.Context, db sqlx.ExecerContext, op, query string, args ...any) (sql.Result, error) {
 	done := instrument(ctx, "mysql", op)
 	res, err := db.ExecContext(ctx, query, args...)
 	done(err)
@@ -33,7 +33,7 @@ func ExecSQL(ctx context.Context, db *sqlx.DB, op, query string, args ...any) (s
 // ExecMatched runs a write that must hit a row and returns sql.ErrNoRows when
 // none matched. Connections report matched rather than changed rows, so an
 // UPDATE that rewrites identical values still counts as a match.
-func ExecMatched(ctx context.Context, db *sqlx.DB, op, query string, args ...any) error {
+func ExecMatched(ctx context.Context, db sqlx.ExecerContext, op, query string, args ...any) error {
 	res, err := ExecSQL(ctx, db, op, query, args...)
 	if err != nil {
 		return err

@@ -150,6 +150,13 @@ func (s *Service) StatusTimeline(ctx context.Context, tenantID, id int64, window
 	}
 	now := time.Now().UTC()
 	since := now.Add(-time.Duration(windowMs) * time.Millisecond)
+	monitor, err := s.GetByID(ctx, tenantID, id)
+	if err != nil {
+		return StatusTimelineResponse{}, err
+	}
+	if created := time.UnixMilli(monitor.CreatedAtMs); created.After(since) {
+		since = created
+	}
 	prevKind, err := s.repo.LastEventKindBefore(ctx, id, tenantID, since)
 	if err != nil {
 		return StatusTimelineResponse{}, err
@@ -158,15 +165,23 @@ func (s *Service) StatusTimeline(ctx context.Context, tenantID, id int64, window
 	if err != nil {
 		return StatusTimelineResponse{}, err
 	}
+	initial := eventStatus(prevKind)
+	// Legacy healthy monitors may have no events. Only the last successful
+	// observation is known, so never backfill OK across the whole window.
+	if prevKind == "" && len(rows) == 0 && monitor.LastEvaluatedAtMs != nil {
+		observed := time.UnixMilli(*monitor.LastEvaluatedAtMs)
+		if observed.After(since) {
+			since = observed
+		}
+		initial = monitor.Status
+	}
 	return StatusTimelineResponse{
-		Bands:       buildBands(eventStatus(prevKind), rows, since, now),
+		Bands:       buildBands(initial, rows, since, now),
 		StartedAtMs: since.UnixMilli(),
 		EndedAtMs:   now.UnixMilli(),
 	}, nil
 }
 
-// eventStatus is the band status an event leaves the monitor in; "" (no
-// event yet) reads as ok.
 func eventStatus(kind string) string {
 	switch kind {
 	case models.EventTriggered:
@@ -175,8 +190,10 @@ func eventStatus(kind string) string {
 		return models.StatusWarn
 	case models.EventNoData:
 		return models.StatusNoData
+	case models.EventRecovered:
+		return models.StatusOK
 	}
-	return models.StatusOK
+	return "unevaluated"
 }
 
 func buildBands(initial string, events []models.MonitorEventRow, start, end time.Time) []StatusBand {
