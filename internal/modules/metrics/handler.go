@@ -24,8 +24,12 @@ func (h *Handler) ListMetricNames(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	search := r.URL.Query().Get("search")
+	limit, ok := httputil.QueryLimit(w, r, 0, core.MaxMetricNamesLimit)
+	if !ok {
+		return
+	}
 
-	entries, err := h.svc.ListMetricNames(r.Context(), tenantID, startMs, endMs, search)
+	entries, err := h.svc.ListMetricNames(r.Context(), tenantID, startMs, endMs, search, limit)
 	if err != nil {
 		httputil.RespondServiceError(w, r, err, "Failed to list metric names")
 		return

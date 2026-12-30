@@ -14,9 +14,6 @@ server:
   grpc_keepalive_timeout_sec: 10
   grpc_max_streams_per_tenant: 16
   grpc_reflection_enabled: false
-  cli_latest_version: "v2.0.0"
-  cli_min_supported_version: "v2.0.0"
-  cli_release_url: "https://github.com/optikklabs/optikk/releases"
   allowed_origins: "http://localhost:3000,http://localhost:5173"
 
 mysql:

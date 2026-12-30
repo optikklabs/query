@@ -19,7 +19,7 @@ func NewRepository(db clickhouse.Conn) *Repository {
 	return &Repository{db: db}
 }
 
-func (r *Repository) ListMetricNames(ctx context.Context, tenantID, startMs, endMs int64, search string) ([]metricquery.Kind, error) {
+func (r *Repository) ListMetricNames(ctx context.Context, tenantID, startMs, endMs int64, search string, limit int) ([]metricquery.Kind, error) {
 	query := `
 		SELECT metric_name,
 		       argMax(metric_type, (timestamp, fingerprint))  AS metric_type,
@@ -34,9 +34,11 @@ func (r *Repository) ListMetricNames(ctx context.Context, tenantID, startMs, end
 		WHERE metric_name ILIKE @search
 		GROUP BY metric_name
 		ORDER BY metric_name = @exact DESC,metric_name
-		LIMIT 100`
+		LIMIT @limit`
 	args := append(chargs.RangeArgs(tenantID, startMs, endMs),
-		clickhouse.Named("exact", search), clickhouse.Named("search", filterutil.LikeSubstringPattern(search)),
+		clickhouse.Named("exact", search),
+		clickhouse.Named("search", filterutil.LikeSubstringPattern(search)),
+		clickhouse.Named("limit", limit),
 	)
 	var rows []metricquery.Kind
 	err := dbutil.SelectCH(dbutil.OverviewCtx(ctx), r.db, "metrics.ListMetricNames", &rows, query, args...)

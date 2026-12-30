@@ -21,7 +21,7 @@ func (g *grpcHandler) ListMetricNames(ctx context.Context, req *metricsv1.ListMe
 	if err := filterutil.ValidateTimeRange(req.StartMs, req.EndMs); err != nil {
 		return nil, grpcerr.FromService(ctx, err, "invalid range")
 	}
-	entries, err := g.svc.ListMetricNames(ctx, types.TenantFrom(ctx).TenantID, req.StartMs, req.EndMs, req.Search)
+	entries, err := g.svc.ListMetricNames(ctx, types.TenantFrom(ctx).TenantID, req.StartMs, req.EndMs, req.Search, int(req.Limit))
 	if err != nil {
 		return nil, grpcerr.FromService(ctx, err, "Failed to list metric names")
 	}

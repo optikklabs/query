@@ -137,7 +137,7 @@ func TestSchemaClickHouse(t *testing.T) {
 			})
 		}
 		svc := metrics.NewService(metrics.NewRepository(db))
-		names, err := svc.ListMetricNames(ctx, tenant, start, end, "mixed")
+		names, err := svc.ListMetricNames(ctx, tenant, start, end, "mixed", 0)
 		check(t, err)
 		if len(names) == 0 || !names[0].Incompatible {
 			t.Fatal(names)
@@ -145,10 +145,18 @@ func TestSchemaClickHouse(t *testing.T) {
 		if _, err := svc.Query(ctx, tenant, metrics.QueryRequest{StartMs: start, EndMs: end, Queries: []metrics.MetricQuery{{ID: "a", MetricName: "mixed", Aggregation: "sum"}}}); err == nil {
 			t.Fatal("incompatible definitions merged")
 		}
-		names, err = svc.ListMetricNames(ctx, tenant, start, end, "counter")
+		names, err = svc.ListMetricNames(ctx, tenant, start, end, "counter", 0)
 		check(t, err)
 		if len(names) != 1 {
 			t.Fatal(names)
+		}
+		names, err = svc.ListMetricNames(ctx, tenant, start, end, "", 1)
+		check(t, err)
+		if len(names) != 1 {
+			t.Fatalf("limit=1 returned %d names", len(names))
+		}
+		if _, err := svc.ListMetricNames(ctx, tenant, start, end, "", metrics.MaxMetricNamesLimit+1); err == nil {
+			t.Fatal("expected error for limit > max")
 		}
 		for _, tc := range []struct {
 			name, agg string

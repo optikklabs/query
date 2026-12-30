@@ -11,7 +11,7 @@ require (
 	github.com/google/uuid v1.6.0
 	github.com/jmoiron/sqlx v1.4.0
 	github.com/oklog/run v1.2.0
-	github.com/optikklabs/proto v0.1.0
+	github.com/optikklabs/proto v0.3.0
 	github.com/prometheus/client_golang v1.24.1
 	github.com/resend/resend-go/v3 v3.17.0
 	github.com/segmentio/encoding v0.5.4

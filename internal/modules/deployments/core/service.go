@@ -132,9 +132,6 @@ func (s *Service) resolveContext(ctx context.Context, req DetailRequest) (Contex
 	if strings.TrimSpace(req.Service) == "" || strings.TrimSpace(req.Version) == "" {
 		return Context{}, errorcode.ValidationError{Msg: "service and version are required"}
 	}
-	if !req.EnvironmentSet {
-		return Context{}, errorcode.ValidationError{Msg: "environment is required"}
-	}
 	rows, err := s.repo.ListRows(ctx, req.ListRequest)
 	if err != nil {
 		return Context{}, err
@@ -143,7 +140,23 @@ func (s *Service) resolveContext(ctx context.Context, req DetailRequest) (Contex
 }
 
 func findContext(rows []RawDeploymentRow, req DetailRequest) (Context, error) {
-	candidates := filterAndSortCandidates(rows, req.Service, req.Environment)
+	env := req.Environment
+	if !req.EnvironmentSet {
+		var matched []string
+		for _, row := range rows {
+			if row.Service == req.Service && row.Version == req.Version && !slices.Contains(matched, row.Environment) {
+				matched = append(matched, row.Environment)
+			}
+		}
+		if len(matched) == 0 {
+			return Context{}, errorcode.NotFoundError{Msg: "deployment not found in the selected range"}
+		}
+		if len(matched) > 1 {
+			return Context{}, errorcode.ValidationError{Msg: "multiple environments match; specify --environment"}
+		}
+		env = matched[0]
+	}
+	candidates := filterAndSortCandidates(rows, req.Service, env)
 
 	target := slices.IndexFunc(candidates, func(r RawDeploymentRow) bool { return r.Version == req.Version })
 	if target < 0 {
@@ -170,7 +183,7 @@ func findContext(rows []RawDeploymentRow, req DetailRequest) (Context, error) {
 
 	out := Context{
 		Service:     req.Service,
-		Environment: req.Environment,
+		Environment: env,
 		Version:     req.Version,
 		FirstSeenMs: candidates[target].FirstSeen.UTC().UnixMilli(),
 		Window:      window,

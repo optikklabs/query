@@ -20,6 +20,7 @@ func (g *grpcHandler) GetIngestionEndpoints(context.Context, *commonv1.Empty) (*
 	ep := g.svc.IngestionEndpoints()
 	return &accountv1.IngestionEndpointsResponse{
 		Grpc:       ep.GRPC,
+		Http:       ep.HTTP,
 		HeaderName: ep.HeaderName,
 	}, nil
 }

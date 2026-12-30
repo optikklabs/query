@@ -21,8 +21,6 @@ import (
 	"google.golang.org/grpc/keepalive"
 	"google.golang.org/grpc/reflection"
 
-	commonv1 "github.com/optikklabs/proto/gen/go/optikk/query/common/v1"
-	metav1 "github.com/optikklabs/proto/gen/go/optikk/query/meta/v1"
 	"github.com/optikklabs/query/internal/config"
 	"github.com/optikklabs/query/internal/infra/middleware"
 	"github.com/optikklabs/query/internal/modules/llm"
@@ -48,19 +46,6 @@ import (
 	user_device "github.com/optikklabs/query/internal/modules/user/device"
 	user_signup "github.com/optikklabs/query/internal/modules/user/signup"
 )
-
-type metaGRPCServer struct {
-	metav1.UnimplementedMetaServiceServer
-	cfg config.ServerConfig
-}
-
-func (s *metaGRPCServer) GetLatestCLIVersion(context.Context, *commonv1.Empty) (*metav1.CLIVersionResponse, error) {
-	return &metav1.CLIVersionResponse{
-		LatestVersion:       s.cfg.CLILatestVersion,
-		MinSupportedVersion: s.cfg.CLIMinSupportedVersion,
-		ReleaseUrl:          s.cfg.CLIReleaseURL,
-	}, nil
-}
 
 type reloadableCert struct {
 	certFile string
@@ -177,8 +162,6 @@ func (a *App) NewGRPCServer(opts ...grpc.ServerOption) *grpc.Server {
 	hs := health.NewServer()
 	hs.SetServingStatus("", healthpb.HealthCheckResponse_SERVING)
 	healthpb.RegisterHealthServer(srv, hs)
-
-	metav1.RegisterMetaServiceServer(srv, &metaGRPCServer{cfg: cfg})
 
 	for _, mod := range a.Modules {
 		if gm, ok := mod.(GRPCModule); ok {

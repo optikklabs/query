@@ -30,7 +30,6 @@ import (
 
 	accountv1 "github.com/optikklabs/proto/gen/go/optikk/query/account/v1"
 	commonv1 "github.com/optikklabs/proto/gen/go/optikk/query/common/v1"
-	metav1 "github.com/optikklabs/proto/gen/go/optikk/query/meta/v1"
 	"github.com/optikklabs/query/internal/config"
 	"github.com/optikklabs/query/internal/infra/middleware"
 	"github.com/optikklabs/query/internal/infra/token"
@@ -51,9 +50,6 @@ func testAppConfig() config.Config {
 			GRPCKeepaliveTimeSec:     20,
 			GRPCKeepaliveTimeoutSec:  10,
 			GRPCMaxStreamsPerTenant:  4,
-			CLILatestVersion:         "v2.0.0",
-			CLIMinSupportedVersion:   "v2.0.0",
-			CLIReleaseURL:            "https://github.com/optikklabs/optikk/releases",
 		},
 		Auth: config.AuthConfig{
 			JWTSecret:         "test-secret-key-must-be-at-least-32-bytes-long",
@@ -104,7 +100,7 @@ func errorReason(t *testing.T, err error) string {
 	return ""
 }
 
-func TestGRPCHealthMetaAndAuth(t *testing.T) {
+func TestGRPCHealthAndAuth(t *testing.T) {
 	cfg := testAppConfig()
 	tokens := token.NewService(cfg)
 	tenantMod := user_tenant.NewModule(user_tenant.NewService(nil, config.IngestionConfig{
@@ -123,11 +119,6 @@ func TestGRPCHealthMetaAndAuth(t *testing.T) {
 	healthResp, err := healthpb.NewHealthClient(conn).Check(t.Context(), &healthpb.HealthCheckRequest{})
 	if err != nil || healthResp.Status != healthpb.HealthCheckResponse_SERVING {
 		t.Fatalf("health check = (%v, %v), want SERVING", healthResp, err)
-	}
-
-	metaResp, err := metav1.NewMetaServiceClient(conn).GetLatestCLIVersion(t.Context(), &commonv1.Empty{})
-	if err != nil || metaResp.LatestVersion != "v2.0.0" {
-		t.Fatalf("GetLatestCLIVersion = (%v, %v), want v2.0.0", metaResp, err)
 	}
 
 	acct := accountv1.NewAccountServiceClient(conn)

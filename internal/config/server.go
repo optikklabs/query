@@ -19,9 +19,6 @@ type ServerConfig struct {
 	GRPCKeepaliveTimeoutSec  int    `yaml:"grpc_keepalive_timeout_sec"`
 	GRPCMaxStreamsPerTenant  int    `yaml:"grpc_max_streams_per_tenant"`
 	GRPCReflectionEnabled    bool   `yaml:"grpc_reflection_enabled"`
-	CLILatestVersion         string `yaml:"cli_latest_version"`
-	CLIMinSupportedVersion   string `yaml:"cli_min_supported_version"`
-	CLIReleaseURL            string `yaml:"cli_release_url"`
 }
 
 type AuthConfig struct {

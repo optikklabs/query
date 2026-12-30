@@ -2,7 +2,6 @@ package groups
 
 import (
 	"context"
-	"slices"
 	"time"
 
 	"github.com/optikklabs/query/internal/infra/cursor"
@@ -25,50 +24,40 @@ func (s *Service) GetServiceErrorRate(ctx context.Context, tenantID int64, start
 	if err != nil {
 		return nil, err
 	}
-	return fillServicePoints(startMs, endMs, serviceName, raw,
-		func(t time.Time, row RawServiceRateRow, _ bool) TimeSeriesPoint {
-			total, errs := int64(row.RequestCount), int64(row.ErrorCount)
-			return TimeSeriesPoint{
-				TimestampMs:  t.UnixMilli(),
-				RequestCount: total,
-				ErrorCount:   errs,
-				ErrorRate:    metrics.Percentage(errs, total),
-				AvgMs:        metrics.AvgLatency(row.DurationMsSum, row.RequestCount),
-			}
-		}), nil
+	return buildServiceErrorRatePoints(startMs, endMs, serviceName, raw), nil
 }
 
-// fillServicePoints densifies rate rows into per-service series: one series
-// for a named service, or one per non-empty service in the rows otherwise.
-func fillServicePoints(
-	startMs, endMs int64, serviceName string, raw []RawServiceRateRow,
-	point func(t time.Time, row RawServiceRateRow, ok bool) TimeSeriesPoint,
-) []TimeSeriesPoint {
+func toTimeSeriesPoint(t time.Time, service string, row RawServiceRateRow) TimeSeriesPoint {
+	total, errs := int64(row.RequestCount), int64(row.ErrorCount)
+	return TimeSeriesPoint{
+		ServiceName:  service,
+		TimestampMs:  t.UnixMilli(),
+		RequestCount: total,
+		ErrorCount:   errs,
+		ErrorRate:    metrics.Percentage(errs, total),
+		AvgMs:        metrics.AvgLatency(row.DurationMsSum, row.RequestCount),
+	}
+}
+
+// buildServiceErrorRatePoints densifies buckets for a single-service chart,
+// and returns sparse active rows when querying across all services.
+func buildServiceErrorRatePoints(startMs, endMs int64, serviceName string, raw []RawServiceRateRow) []TimeSeriesPoint {
 	grain := timebucket.DisplayGrain(endMs - startMs)
-	at := func(r RawServiceRateRow) time.Time { return r.BucketAt }
-
 	if serviceName != "" {
-		points := timebucket.FillGaps(startMs, endMs, grain, raw, at, point)
-		for i := range points {
-			points[i].ServiceName = serviceName
-		}
-		return points
+		return timebucket.FillGaps(startMs, endMs, grain, raw,
+			func(r RawServiceRateRow) time.Time { return r.BucketAt },
+			func(t time.Time, row RawServiceRateRow, _ bool) TimeSeriesPoint {
+				return toTimeSeriesPoint(t, serviceName, row)
+			})
 	}
-
-	named := make([]RawServiceRateRow, 0, len(raw))
+	points := make([]TimeSeriesPoint, 0, len(raw))
 	for _, row := range raw {
-		if row.Service != "" {
-			named = append(named, row)
+		if row.Service == "" {
+			continue
 		}
+		points = append(points, toTimeSeriesPoint(row.BucketAt.UTC().Truncate(grain), row.Service, row))
 	}
-	services, _, series := timebucket.FillGapsKeyed(startMs, endMs, grain, named,
-		func(r RawServiceRateRow) string { return r.Service }, at, point)
-	for i, svc := range services {
-		for j := range series[i] {
-			series[i][j].ServiceName = svc
-		}
-	}
-	return slices.Concat(series...)
+	return points
 }
 
 // errGroupNotFound answers group lookups with no errors in the window.

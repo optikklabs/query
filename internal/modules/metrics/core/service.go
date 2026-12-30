@@ -10,7 +10,13 @@ import (
 	"golang.org/x/sync/errgroup"
 
 	"github.com/optikklabs/query/internal/shared/errorcode"
+	"github.com/optikklabs/query/internal/shared/filterutil"
 	"github.com/optikklabs/query/internal/shared/metricquery"
+)
+
+const (
+	DefaultMetricNamesLimit = 100
+	MaxMetricNamesLimit     = 1000
 )
 
 type Service struct {
@@ -21,8 +27,12 @@ func NewService(repo *Repository) *Service {
 	return &Service{repo: repo}
 }
 
-func (s *Service) ListMetricNames(ctx context.Context, tenantID, startMs, endMs int64, search string) ([]MetricNameEntry, error) {
-	rows, err := s.repo.ListMetricNames(ctx, tenantID, startMs, endMs, search)
+func (s *Service) ListMetricNames(ctx context.Context, tenantID, startMs, endMs int64, search string, limit int) ([]MetricNameEntry, error) {
+	resolvedLimit, err := filterutil.Limit(limit, DefaultMetricNamesLimit, MaxMetricNamesLimit)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.repo.ListMetricNames(ctx, tenantID, startMs, endMs, search, resolvedLimit)
 	if err != nil {
 		return nil, err
 	}

@@ -27,9 +27,8 @@ import (
 type clientIPKey struct{}
 
 var publicGRPCMethods = map[string]struct{}{
-	"/grpc.health.v1.Health/Check":                          {},
-	"/optikk.query.meta.v1.MetaService/GetLatestCLIVersion": {},
-	"/optikk.query.auth.v1.AuthService/Signup":              {},
+	"/grpc.health.v1.Health/Check":                      {},
+	"/optikk.query.auth.v1.AuthService/Signup":          {},
 	"/optikk.query.auth.v1.AuthService/VerifyEmail":         {},
 	"/optikk.query.auth.v1.AuthService/ForgotPassword":      {},
 	"/optikk.query.auth.v1.AuthService/ResetPassword":       {},
